@@ -91,7 +91,7 @@ Never edit `ZEqnNum...` names manually. MathType owns those bookmarks.
 
 ## Default scope
 
-`configure_mathtype_word_defaults` writes the packaged default profile to `%APPDATA%\MathTypeForWordAgent\defaults.json` and sets MathType's user warning preferences. A render manifest selects the document-local format; only simple mode normalizes newly inserted native numbers to `(n)`. Local object edits preserve existing number/reference fields.
+`configure_mathtype_word_defaults` writes the packaged default profile to `%APPDATA%\MathTypeForWordAgent\defaults-karin.json` and sets MathType's user warning preferences. A render manifest selects the document-local format; only simple mode normalizes newly inserted native numbers to `(n)`. Local object edits preserve existing number/reference fields.
 
 The skill does not automate the localized Format Equation Numbers dialog with keystrokes. Documents created manually outside this workflow retain the user's interactive MathType configuration unless the user also selects the same settings in the dialog.
 

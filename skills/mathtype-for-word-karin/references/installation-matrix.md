@@ -1,5 +1,13 @@
 # Installation matrix
 
+## Installing alongside upstream
+
+This fork uses `mathtype-for-word-karin` as its skill, plugin, marketplace and MCP service name, with display name **MathType for Word — Karin Fork**. Keep its program files and installed skill in separate directories from upstream. No existing installation is replaced by cloning this repository.
+
+For a standalone copied skill, use the fork's MCP service, or set `MATHTYPE_KARIN_PLUGIN_ROOT` to this fork's absolute repository root before running its `scripts/invoke-bridge.ps1`. The upstream `MATHTYPE_WORD_PLUGIN_ROOT` is intentionally ignored, so an inherited setting cannot silently launch the old bridge.
+
+Batch jobs live in `%APPDATA%\MathTypeForWordAgent\karin\jobs`; explicit default configuration writes `defaults-karin.json` in the parent `MathTypeForWordAgent` folder. The Office lock/recovery journals and the verified PowerShell runtime remain shared with upstream because they coordinate the same Word/MathType user state. Choose one version for each document task and do not operate on the same file concurrently. Global MathType preferences remain user-wide; distinct names do not isolate the commercial application itself.
+
 ## Prerequisites shared by all agents
 
 - Windows 10 or 11.
@@ -39,30 +47,30 @@ Set `<REPO_ROOT>` to the absolute path of the checked-out repository before usin
 Install the plugin from the repository's marketplace; it carries the skill and the MCP server:
 
 ```console
-codex plugin marketplace add VisibleKarin/mathtype-for-word
-codex plugin add mathtype-for-word@mathtype-for-word
+codex plugin marketplace add VisibleKarin/mathtype-for-word-karin
+codex plugin add mathtype-for-word-karin@mathtype-for-word-karin
 ```
 
-To upgrade, run `codex plugin marketplace upgrade mathtype-for-word` and then `codex plugin add` again.
+To upgrade, run `codex plugin marketplace upgrade mathtype-for-word-karin` and then `codex plugin add` again.
 
-To register the parts by hand instead, copy `skills/mathtype-for-word` to either supported skill root:
+To register the parts by hand instead, copy `skills/mathtype-for-word-karin` to either supported skill root:
 
 ```console
-%USERPROFILE%\.codex\skills\mathtype-for-word
-%USERPROFILE%\.agents\skills\mathtype-for-word
+%USERPROFILE%\.codex\skills\mathtype-for-word-karin
+%USERPROFILE%\.agents\skills\mathtype-for-word-karin
 ```
 
 Register and inspect the local MCP server:
 
 ```console
-codex mcp add mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-codex mcp get mathtype-for-word
+codex mcp add mathtype-for-word-karin -- python "<REPO_ROOT>\scripts\mcp_server.py"
+codex mcp get mathtype-for-word-karin
 ```
 
 Codex ends a tool call after 300 s by default, and one Word session of a render can run longer. Add the limit the plugin itself sets to the server's entry in `%USERPROFILE%\.codex\config.toml`; a manifest that needs several sessions still belongs in the background (`background: true`):
 
 ```toml
-[mcp_servers.mathtype-for-word]
+[mcp_servers.mathtype-for-word-karin]
 tool_timeout_sec = 1200
 ```
 
@@ -75,23 +83,23 @@ The plugin starts the server from its installed folder, sets `tool_timeout_sec =
 Install the plugin from the repository's marketplace:
 
 ```console
-claude plugin marketplace add VisibleKarin/mathtype-for-word
-claude plugin install mathtype-for-word@mathtype-for-word
+claude plugin marketplace add VisibleKarin/mathtype-for-word-karin
+claude plugin install mathtype-for-word-karin@mathtype-for-word-karin
 ```
 
-To upgrade, run `claude plugin marketplace update mathtype-for-word` and `claude plugin update mathtype-for-word@mathtype-for-word`.
+To upgrade, run `claude plugin marketplace update mathtype-for-word-karin` and `claude plugin update mathtype-for-word-karin@mathtype-for-word-karin`.
 
 To register the parts by hand instead, copy the skill to:
 
 ```console
-%USERPROFILE%\.claude\skills\mathtype-for-word
+%USERPROFILE%\.claude\skills\mathtype-for-word-karin
 ```
 
 Register and inspect the local MCP server:
 
 ```console
-claude mcp add --scope user mathtype-for-word -- python "<REPO_ROOT>\scripts\mcp_server.py"
-claude mcp get mathtype-for-word
+claude mcp add --scope user mathtype-for-word-karin -- python "<REPO_ROOT>\scripts\mcp_server.py"
+claude mcp get mathtype-for-word-karin
 ```
 
 Use the plugin or the hand registration, not both, or Claude Code loads two servers and two skills. Restart Claude Code after installing or upgrading.
@@ -100,7 +108,7 @@ Use the plugin or the hand registration, not both, or Claude Code loads two serv
 
 Claude Desktop needs both layers:
 
-1. In **Customize > Skills**, upload `dist/mathtype-for-word.skill` so Claude can follow the workflow. See [Use Skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+1. In **Customize > Skills**, upload `dist/mathtype-for-word-karin.skill` so Claude can follow the workflow. See [Use Skills in Claude](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
 2. Merge the following entry into `%APPDATA%\Claude\claude_desktop_config.json`. Do not overwrite unrelated existing servers.
 
 Equivalent server entry:
@@ -108,7 +116,7 @@ Equivalent server entry:
 ```json
 {
   "mcpServers": {
-    "mathtype-for-word": {
+    "mathtype-for-word-karin": {
       "command": "python",
       "args": ["<REPO_ROOT>\\scripts\\mcp_server.py"]
     }

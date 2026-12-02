@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 
-SERVER_NAME = "mathtype-for-word"
+SERVER_NAME = "mathtype-for-word-karin"
 SERVER_VERSION = "0.1.0"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
@@ -30,6 +30,7 @@ WARNING_PREFERENCE_NAMES = ("NoEqnNumWarningDlg", "NoInsertEqnRefDlg", "NoSlowUp
 WARNING_JOURNAL_PATH = (
     Path(os.environ.get("APPDATA") or Path.home()) / "MathTypeForWordAgent" / "warning-preferences.json"
 )
+# Shared with upstream because both servers edit the same Office/MathType user state.
 BRIDGE_MUTEX_NAME = "Local\\MathTypeForWordAgentBridge"
 RECOVERY_LOCK_WAIT_MILLISECONDS = 2000
 WAIT_OBJECT_0 = 0
@@ -466,10 +467,10 @@ def _known_powershell() -> str | None:
 
 def _install_notice(result: dict[str, Any]) -> str:
     return (
-        f"PowerShell 7 was not installed, so mathtype-for-word installed PowerShell {result.get('version')} for the "
+        f"PowerShell 7 was not installed, so mathtype-for-word-karin installed PowerShell {result.get('version')} for the "
         f"current user in {result.get('folder')}, from {result.get('source')} (SHA-256 {result.get('sha256')} "
-        "verified, signed by Microsoft). Only this plugin uses it; PATH and system settings are unchanged, and new "
-        "releases of the plugin update it. Deleting that folder removes it."
+        "verified, signed by Microsoft). This runtime may be shared with the upstream installation; PATH and "
+        "system settings are unchanged. Plugin upgrades update it; deleting that folder removes the shared runtime."
     )
 
 
@@ -552,7 +553,7 @@ def _ensure_powershell() -> dict[str, Any] | None:
         return {
             "ok": False,
             "error": (
-                f"PowerShell 7 is missing, so mathtype-for-word is installing PowerShell 7.6 LTS for the current "
+                f"PowerShell 7 is missing, so mathtype-for-word-karin is installing PowerShell 7.6 LTS for the current "
                 f"user into {POWERSHELL_INSTALL_FOLDER}, from the official release on GitHub (about 106 MB to "
                 "download, about 300 MB on disk; no administrator rights, PATH unchanged). Tell the user, then call "
                 "this tool again in a minute."

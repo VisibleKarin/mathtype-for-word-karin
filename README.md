@@ -1,8 +1,10 @@
-# MathType for Word
+# MathType for Word — Karin Fork
 
 ## English
 
 The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents use a local tool interface (MCP) to edit MathType equations in Word and PowerPoint quietly, without taking over the mouse or keyboard. This personal fork focuses on Word: replacing selected Word equations (OMML) with editable MathType objects and applying the document preferences below.
+
+This fork's skill, plugin and MCP service are named `mathtype-for-word-karin`, allowing a separate installation from upstream. See the [installation guide](skills/mathtype-for-word-karin/references/installation-matrix.md); choose one version for each document task.
 
 ### What this fork changes
 
@@ -14,7 +16,7 @@ The [original project](https://github.com/felimet/mathtype-for-word) lets AI age
 6. **Check content after formatting.** Compare mathematical structure to catch accidental duplication or changes to script/fraction structure. This is a preservation check, not a proof that a derivation is correct. Formula-writing guidance is planned for the future.
 7. **Check the formatting route before first use.** For internal-size work, check the installed SDK, worker architecture, exported functions and actual SDK connection. Start with the verified native SDK route, avoiding the auxiliary VBA/WLL formatting route that failed on the tested machine. Report the failing stage before editing a document. This does not establish the root cause of the old VBA initialization failure.
 
-Illustrated explanations are planned for the future. Detailed inputs and limits are in the [workflow](skills/mathtype-for-word/references/workflow-and-schema.md) and [local-edit guide](skills/mathtype-for-word/references/local-equation-edits.md).
+Illustrated explanations are planned for the future. Detailed inputs and limits are in the [workflow](skills/mathtype-for-word-karin/references/workflow-and-schema.md) and [local-edit guide](skills/mathtype-for-word-karin/references/local-equation-edits.md).
 
 ### Credits and caution
 
@@ -24,9 +26,11 @@ These changes were implemented **with Codex assistance** and remain experimental
 
 ---
 
-## 中文
+## 简体中文
 
 [原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 通过本地工具接口（MCP）静默编辑 Word 和 PowerPoint 中的 MathType 公式，无需接管桌面键鼠。本 fork 主要面向 Word，用于将选定的 Word 自带公式（OMML）替换为可编辑的 MathType 公式，并按以下个人偏好处理格式。
+
+本 fork 的 skill、插件及 MCP 服务统一命名为 `mathtype-for-word-karin`，可与原版分开安装。具体步骤见[安装说明](skills/mathtype-for-word-karin/references/installation-matrix.md)；每次文档任务请选择其中一个版本。
 
 ### 改动内容
 
@@ -40,7 +44,7 @@ These changes were implemented **with Codex assistance** and remain experimental
 
 （图片说明待未来加入）
 
-具体参数与限制见[工作流程](skills/mathtype-for-word/references/workflow-and-schema.md)及[局部编辑说明](skills/mathtype-for-word/references/local-equation-edits.md)。
+具体参数与限制见[工作流程](skills/mathtype-for-word-karin/references/workflow-and-schema.md)及[局部编辑说明](skills/mathtype-for-word-karin/references/local-equation-edits.md)。
 
 ### 原项目与致谢
 

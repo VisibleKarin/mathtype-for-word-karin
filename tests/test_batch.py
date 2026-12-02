@@ -124,6 +124,13 @@ class BatchTests(unittest.TestCase):
         self.assertEqual(mathtype_batch.plan_chunks(manifest, 40), [everything])
         self.assertEqual(mathtype_batch.plan_chunks(manifest, 0), [everything])
 
+    def test_fork_jobs_do_not_resume_upstream_state(self) -> None:
+        with mock.patch.dict(os.environ, {"APPDATA": str(self.tmp)}):
+            os.environ.pop("MATHTYPE_JOBS_DIR", None)
+            self.assertEqual(mathtype_batch.jobs_root(), self.tmp / "MathTypeForWordAgent" / "karin" / "jobs")
+            os.environ["MATHTYPE_JOBS_DIR"] = str(self.tmp / "custom-jobs")
+            self.assertEqual(mathtype_batch.jobs_root(), self.tmp / "custom-jobs")
+
     def test_references_follow_every_equation_in_chunks_of_batch_size(self) -> None:
         manifest = json.loads(self.manifest.read_text(encoding="utf-8"))
         chunks = mathtype_batch.plan_chunks(manifest, 4)

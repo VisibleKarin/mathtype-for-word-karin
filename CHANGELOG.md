@@ -8,6 +8,12 @@ All notable changes to this project are recorded here. The format follows
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
 
+### Naming update — 2026-12-02
+
+- Rename the fork, plugin, skill, MCP server, install references and archives to `mathtype-for-word-karin`; display **MathType for Word — Karin Fork**. Keep upstream attribution, license and historical records.
+- Use a fork-specific bridge-root variable, batch-job directory and saved defaults filename while retaining the shared Office lock/recovery journals and PowerShell runtime. Existing upstream installations are not changed.
+- Rename the README language heading to Simplified Chinese (`简体中文`) and update its links. Version remains `0.1.0`.
+
 ### Added
 
 - Offline DOCX inventory with source/native fingerprints and relationship-based OLE/preview lookup.

@@ -1,6 +1,0 @@
-interface:
-  display_name: "MathType for Word"
-  short_description: "Create and format editable MathType equations in Word"
-  default_prompt: "Use $mathtype-for-word to create, format or replace editable MathType equations in this Word file, preserve native numbering and references, then validate the result."
-policy:
-  allow_implicit_invocation: true

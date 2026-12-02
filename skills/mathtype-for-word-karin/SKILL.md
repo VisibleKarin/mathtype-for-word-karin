@@ -1,5 +1,5 @@
 ---
-name: mathtype-for-word
+name: mathtype-for-word-karin
 description: Create and validate editable MathType equations in Word and PowerPoint, set internal Full size with saved readback, and replace selected Word equations while preserving nearby text, comments and native number/reference fields. Use for Equation.DSMT4 authoring, local equation edits, numbering and cross-references; ordinary Word variables need not become OLE objects.
 license: MIT
 metadata:
@@ -7,9 +7,11 @@ metadata:
   version: 0.1.0
 ---
 
-# MathType for Word
+# MathType for Word — Karin Fork
 
 This personal fork was improved with Codex assistance. Use cautiously and review results on document copies.
+
+Use this fork's `mathtype-for-word-karin` MCP server when both versions are installed. The upstream `mathtype-for-word` server does not provide this fork's complete interface. Choose one version per document task.
 
 Create real MathType equations in DOCX and PPTX, preserving MathType-native Word numbering and references. Treat source Office files as user data: write a new output unless the user explicitly authorizes in-place replacement.
 
@@ -41,7 +43,7 @@ Create real MathType equations in DOCX and PPTX, preserving MathType-native Word
 - Resolve relative paths against the user's current working directory and pass every path to the tools as an absolute path; the tools refuse relative ones. Do not default to the plugin repository or create a tool-named output subdirectory.
 - Obey an explicit user-supplied input, output, or directory. Never reinterpret an explicit path, and never treat an input path as permission to overwrite it.
 - Operate as a complete standalone skill. Do not assume, require, install, or prompt for `endnote-for-word` merely to complete MathType work.
-- Prefix retained non-document artifacts with this skill name, for example `mathtype-for-word-manifest.json` or `mathtype-for-word-validation.json`.
+- Prefix retained non-document artifacts with this skill name, for example `mathtype-for-word-karin-manifest.json` or `mathtype-for-word-karin-validation.json`.
 - Give every newly generated DOCX or PPTX a descriptive suffix before its extension. Use `-mathtype` when this skill runs alone. Use `-mathtype-endnote`, for example `<source-stem>-mathtype-endnote.docx`, only when `endnote-for-word` is available and the task requires both skills.
 - Verify that `endnote-for-word` is available before planning a joint workflow. If it is unavailable, complete only the MathType scope, keep the standalone suffix, report the unperformed EndNote scope, and never claim combined completion.
 - When `endnote-for-word` is available and required, plan one shared final DOCX. Do not create separate MathType and EndNote document trees or keep one document per skill. Preserve the original source, let the first skill publish the shared working copy, let the second skill continue on that same copy with explicit overwrite authorization, then validate the final shared document with both skills.

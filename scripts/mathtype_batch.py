@@ -16,7 +16,7 @@ renders its manifest in chunks, each in a fresh Word session started by the brid
   every other failure stops the job, and a failed or interrupted job resumes from its last checkpoint when
   render is called again with the same input, manifest and output.
 
-Job state lives in %APPDATA%\\MathTypeForWordAgent\\jobs\\<hash of the output path>, never next to the
+Job state lives in %APPDATA%\\MathTypeForWordAgent\\karin\\jobs\\<hash of the output path>, never next to the
 user's files.
 
 Usage: mathtype_batch.py render --input IN.docx --output OUT.docx --manifest M.json
@@ -111,7 +111,7 @@ def jobs_root() -> Path:
     override = os.environ.get("MATHTYPE_JOBS_DIR")
     if override:
         return Path(override)
-    return Path(os.environ.get("APPDATA") or Path.home()) / "MathTypeForWordAgent" / "jobs"
+    return Path(os.environ.get("APPDATA") or Path.home()) / "MathTypeForWordAgent" / "karin" / "jobs"
 
 
 def job_dir(output_path: str) -> Path:

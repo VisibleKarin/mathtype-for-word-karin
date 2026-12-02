@@ -36,15 +36,15 @@ class StaticContractTests(unittest.TestCase):
                 json.loads(path.read_text(encoding="utf-8"))
 
     def test_skill_frontmatter_and_name(self) -> None:
-        path = ROOT / "skills" / "mathtype-for-word" / "SKILL.md"
+        path = ROOT / "skills" / "mathtype-for-word-karin" / "SKILL.md"
         text = path.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("---\n"))
-        self.assertRegex(text, r"(?m)^name: mathtype-for-word$")
+        self.assertRegex(text, r"(?m)^name: mathtype-for-word-karin$")
         self.assertRegex(text, r"(?m)^description: .+MathType.+$")
         self.assertLessEqual(len(text.splitlines()), 500)
 
     def test_shared_output_coordination_contract(self) -> None:
-        text = (ROOT / "skills" / "mathtype-for-word" / "SKILL.md").read_text(
+        text = (ROOT / "skills" / "mathtype-for-word-karin" / "SKILL.md").read_text(
             encoding="utf-8"
         )
         for phrase in (
@@ -52,7 +52,7 @@ class StaticContractTests(unittest.TestCase):
             "user's current working directory",
             "Operate as a complete standalone skill",
             "Do not assume, require, install, or prompt for `endnote-for-word`",
-            "mathtype-for-word-manifest.json",
+            "mathtype-for-word-karin-manifest.json",
             "<source-stem>-mathtype-endnote.docx",
             "Verify that `endnote-for-word` is available",
             "complete only the MathType scope",
@@ -98,7 +98,7 @@ class StaticContractTests(unittest.TestCase):
         manifest = json.loads((ROOT / ".codex-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["mcpServers"], "./.codex-mcp.json")
         self.assertLessEqual(len(manifest["interface"]["defaultPrompt"]), 3)  # Codex drops the rest and warns
-        codex = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-word"]
+        codex = json.loads((ROOT / ".codex-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-word-karin"]
         self.assertEqual((codex["command"], codex["args"], codex["cwd"]), ("python", ["scripts/mcp_server.py"], "."))
         self.assertNotIn("${", json.dumps(codex))
         self.assertGreater(codex["tool_timeout_sec"], 300)  # Codex's default; one render session can run longer
@@ -112,7 +112,7 @@ class StaticContractTests(unittest.TestCase):
         # The server starts without PowerShell 7 and can install it: the plugin launches it through Windows
         # PowerShell 5.1, which ships with Windows, inline because an execution policy can refuse script files.
         for name, command in ((".mcp.json", "powershell.exe"), (".codex-mcp.json", "python")):
-            server = json.loads((ROOT / name).read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-word"]
+            server = json.loads((ROOT / name).read_text(encoding="utf-8"))["mcpServers"]["mathtype-for-word-karin"]
             self.assertEqual(server["command"], command, name)
             self.assertNotIn("-File", server["args"], name)
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ class StaticContractTests(unittest.TestCase):
         if not windows_powershell.is_file():
             self.skipTest("Windows PowerShell 5.1 is not available")
         scripts = [ROOT / "scripts" / "run-mcp.ps1", ROOT / "scripts" / "ensure-pwsh.ps1",
-                   ROOT / "skills" / "mathtype-for-word" / "scripts" / "invoke-bridge.ps1"]
+                   ROOT / "skills" / "mathtype-for-word-karin" / "scripts" / "invoke-bridge.ps1"]
         check = "; ".join(
             f"$e = $null; $null = [Management.Automation.Language.Parser]::ParseFile('{path}', [ref]$null, [ref]$e); "
             f"if ($e.Count) {{ '{path.name}: ' + ($e.Message -join ' | ') }}"
@@ -229,7 +229,7 @@ class StaticContractTests(unittest.TestCase):
 
     def test_bilingual_academic_equation_contract(self) -> None:
         text = (
-            ROOT / "skills" / "mathtype-for-word" / "references" / "academic-equation-style.md"
+            ROOT / "skills" / "mathtype-for-word-karin" / "references" / "academic-equation-style.md"
         ).read_text(encoding="utf-8")
         for phrase in (
             "如式 {{EQREF:",
@@ -251,7 +251,7 @@ class StaticContractTests(unittest.TestCase):
             self.assertIn(phrase, text)
 
     def test_installation_reference_names_exact_desktop_package(self) -> None:
-        text = (ROOT / "skills" / "mathtype-for-word" / "references" / "installation-matrix.md").read_text(encoding="utf-8")
+        text = (ROOT / "skills" / "mathtype-for-word-karin" / "references" / "installation-matrix.md").read_text(encoding="utf-8")
         for phrase in (
             "MathType-win-zh-7.11.1.462", "https://mathtype.tw/download/", "MathType for Windows",
             "MathType Add-In for Microsoft 365", "Git Bash", "CMD", "PowerShell 5.1", "pwsh.exe",
@@ -263,7 +263,7 @@ class StaticContractTests(unittest.TestCase):
 
     def test_silent_office_policy(self) -> None:
         bridge = (ROOT / "scripts" / "mathtype-word.ps1").read_text(encoding="utf-8")
-        skill = (ROOT / "skills" / "mathtype-for-word" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "mathtype-for-word-karin" / "SKILL.md").read_text(encoding="utf-8")
         self.assertIn("$script:Word.Visible = $false", bridge)
         self.assertIn("$script:Word.DisplayAlerts = 0", bridge)
         self.assertIn("$script:PowerPoint.DisplayAlerts = 1", bridge)
@@ -284,17 +284,17 @@ class StaticContractTests(unittest.TestCase):
         plugin_files = [ROOT / ".mcp.json", ROOT / ".codex-mcp.json", ROOT / ".claude-plugin" / "plugin.json",
                         ROOT / ".codex-plugin" / "plugin.json", *runtime_files(ROOT / "scripts"),
                         *runtime_files(ROOT / "skills")]
-        with zipfile.ZipFile(ROOT / "dist" / "mathtype-for-word-plugin.zip") as plugin:
+        with zipfile.ZipFile(ROOT / "dist" / "mathtype-for-word-karin-plugin.zip") as plugin:
             for path in plugin_files:
                 name = path.relative_to(ROOT).as_posix()
                 with self.subTest(package="plugin", file=name):
-                    self.assertTrue(same(plugin.read(f"mathtype-for-word/{name}"), path))
-        skill_root = ROOT / "skills" / "mathtype-for-word"
-        with zipfile.ZipFile(ROOT / "dist" / "mathtype-for-word.skill") as skill:
+                    self.assertTrue(same(plugin.read(f"mathtype-for-word-karin/{name}"), path))
+        skill_root = ROOT / "skills" / "mathtype-for-word-karin"
+        with zipfile.ZipFile(ROOT / "dist" / "mathtype-for-word-karin.skill") as skill:
             for path in runtime_files(skill_root):
                 name = path.relative_to(skill_root).as_posix()
                 with self.subTest(package="skill", file=name):
-                    self.assertTrue(same(skill.read(f"mathtype-for-word/{name}"), path))
+                    self.assertTrue(same(skill.read(f"mathtype-for-word-karin/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
         expected = "0.1.0"
@@ -306,14 +306,14 @@ class StaticContractTests(unittest.TestCase):
             manifest = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(manifest["version"], expected)
             self.assertEqual(manifest["author"]["name"], expected_author)
-        skill = (ROOT / "skills" / "mathtype-for-word" / "SKILL.md").read_text(encoding="utf-8")
+        skill = (ROOT / "skills" / "mathtype-for-word-karin" / "SKILL.md").read_text(encoding="utf-8")
         server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
         self.assertIn(f"version: {expected}", skill)
         self.assertIn(f"author: {expected_author}", skill)
         self.assertIn(f'SERVER_VERSION = "{expected}"', server)
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertRegex(changelog, rf"(?m)^## \[{re.escape(expected)}\] - \d{{4}}-\d{{2}}-\d{{2}}$")
-        for path in (ROOT / "LICENSE", ROOT / "skills" / "mathtype-for-word" / "LICENSE.txt"):
+        for path in (ROOT / "LICENSE", ROOT / "skills" / "mathtype-for-word-karin" / "LICENSE.txt"):
             self.assertIn(expected_author, path.read_text(encoding="utf-8"))
 
     def test_plugin_packager_excludes_run_artifacts(self) -> None:

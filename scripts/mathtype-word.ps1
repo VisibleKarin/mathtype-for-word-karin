@@ -45,7 +45,8 @@ if ([Console]::IsErrorRedirected) {
 $script:PluginRoot = Split-Path -Parent $PSScriptRoot
 $script:PackagedDefaultsPath = Join-Path $script:PluginRoot 'config\defaults.json'
 $script:UserConfigDirectory = Join-Path $env:APPDATA 'MathTypeForWordAgent'
-$script:UserDefaultsPath = Join-Path $script:UserConfigDirectory 'defaults.json'
+$script:UserDefaultsPath = Join-Path $script:UserConfigDirectory 'defaults-karin.json'
+# Keep recovery journals and the bridge mutex shared with upstream: both use the same Office/MathType state.
 # The user's warning preferences while a render holds temporary values; a killed bridge leaves it for the next one.
 $script:WarningJournalPath = Join-Path $script:UserConfigDirectory 'warning-preferences.json'
 # Office processes a lock holder launched; it exists after a run only if that bridge died before its finally.

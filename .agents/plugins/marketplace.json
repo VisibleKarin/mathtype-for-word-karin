@@ -1,11 +1,11 @@
 {
-  "name": "mathtype-for-word",
+  "name": "mathtype-for-word-karin",
   "interface": {
-    "displayName": "MathType for Word"
+    "displayName": "MathType for Word — Karin Fork"
   },
   "plugins": [
     {
-      "name": "mathtype-for-word",
+      "name": "mathtype-for-word-karin",
       "source": {
         "source": "local",
         "path": "./"

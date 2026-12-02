@@ -1,14 +1,14 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
-  "name": "mathtype-for-word",
-  "description": "MathType for Word: editable equations, local formatting, numbering and references.",
+  "name": "mathtype-for-word-karin",
+  "description": "MathType for Word — Karin Fork: editable equations, local formatting, numbering and references.",
   "owner": {
     "name": "VisibleKarin",
     "url": "https://github.com/VisibleKarin"
   },
   "plugins": [
     {
-      "name": "mathtype-for-word",
+      "name": "mathtype-for-word-karin",
       "description": "Create, format and validate editable MathType equations in Microsoft Word.",
       "source": "./",
       "category": "productivity"

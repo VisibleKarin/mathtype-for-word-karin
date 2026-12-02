@@ -37,7 +37,7 @@ One hidden Word session fails with RPC errors after a few hundred conversions, s
 
 The render result lists every equation whose paragraph line spacing or table row height changed (`line_spacing_changed_for`, `row_height_changed_for`, across all chunks) and every watchdog timeout with its process cleanup (`timeouts`).
 
-Pass `background: true` when the job may outlast the client's tool-call time limit, then poll `get_mathtype_render_status` with the same output path. Job state, checkpoints, and the log live in `%APPDATA%\MathTypeForWordAgent\jobs`, never beside the user's files. `cleanup: true` removes them once the job is completed, failed, or interrupted; do not clean a failed or interrupted job you intend to resume, because its next render starts from the first chunk.
+Pass `background: true` when the job may outlast the client's tool-call time limit, then poll `get_mathtype_render_status` with the same output path. Job state, checkpoints, and the log live in `%APPDATA%\MathTypeForWordAgent\karin\jobs`, never beside the user's files. `cleanup: true` removes them once the job is completed, failed, or interrupted; do not clean a failed or interrupted job you intend to resume, because its next render starts from the first chunk.
 
 A partial manifest (`partial_manifest: true`) covers only part of the document: markers outside it remain as warnings and native number/reference counts are lower bounds. Its own markers must still resolve.
 

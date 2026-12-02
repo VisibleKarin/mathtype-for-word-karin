@@ -397,6 +397,25 @@ class CrossFileContractTests(unittest.TestCase):
 
 @unittest.skipUnless(PWSH, "PowerShell 7 is unavailable")
 class BridgeHelperTests(unittest.TestCase):
+    def test_standalone_fork_ignores_inherited_upstream_bridge(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            old = folder / "upstream" / "scripts"
+            old.mkdir(parents=True)
+            flag = folder / "wrong-bridge.txt"
+            (old / "mathtype-word.ps1").write_text(f"Set-Content -LiteralPath '{flag}' -Value wrong", encoding="utf-8")
+            standalone = folder / "standalone" / "mathtype-for-word-karin" / "scripts"
+            standalone.mkdir(parents=True)
+            wrapper = standalone / "invoke-bridge.ps1"
+            shutil.copyfile(ROOT / "skills" / "mathtype-for-word-karin" / "scripts" / wrapper.name, wrapper)
+            environment = dict(os.environ, MATHTYPE_WORD_PLUGIN_ROOT=str(old.parent))
+            environment.pop("MATHTYPE_KARIN_PLUGIN_ROOT", None)
+            result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-File", str(wrapper)],
+                                    capture_output=True, text=True, encoding="utf-8", errors="replace", env=environment, timeout=30)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("MATHTYPE_KARIN_PLUGIN_ROOT", result.stderr)
+            self.assertFalse(flag.exists())
+
     def run_functions(self, names: tuple[str, ...], code: str) -> str:
         with tempfile.TemporaryDirectory() as directory:
             script = Path(directory) / "helpers.ps1"

@@ -52,7 +52,7 @@ def main():
     result["native_content_permutation_verified"] = True
     result["ordinary_word_list_numbering"] = False
     result["word_process_baseline_restored"] = True
-    report = args.output_dir.resolve() / "mathtype-for-word-numbering-report.json"
+    report = args.output_dir.resolve() / "mathtype-for-word-karin-numbering-report.json"
     report.write_text(json.dumps(result, ensure_ascii=True, indent=2), encoding="utf-8")
     print(json.dumps({"ok": True, "report": str(report), "samples": len(result["samples"])}))
     return 0

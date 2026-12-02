@@ -1,5 +1,15 @@
 # Test report
 
+## Fork identity rename — 2026-12-02
+
+The fork now uses `mathtype-for-word-karin` for repository/install references, skill directory/frontmatter, plugin/marketplace manifests, MCP server identity and both release archives. Its display name is **MathType for Word — Karin Fork**; version stays `0.1.0`. The README heading/anchor now says `简体中文`.
+
+The non-Office suite passed **125 tests: 119 passed, 6 environment/opt-in skips**, including the real stdio MCP handshake/tool listing and plugin launcher. PowerShell parsing and skill validation passed. Added behavioral checks verify that default batch state is separate from upstream (while explicit overrides still work), and that a copied standalone fork cannot accidentally execute an upstream bridge inherited through `MATHTYPE_WORD_PLUGIN_ROOT`.
+
+Archive checks verify renamed roots/current runtime files and exclude private workspaces. Original upstream links, copyright and MIT license text remain intact. Shared Office locking/recovery journals and the PowerShell dependency remain deliberately compatible; the fork's defaults filename and job directory are separate. No Word/MathType installation or existing globally installed skill/MCP configuration was changed. Equation rendering code was not changed by this rename; live Office results below are historical and were not rerun for a branding change.
+
+Older entries below retain the names and paths used at the time.
+
 ## README-driven workflow and MCP integration
 
 Date: 2026-11-18. Windows desktop Word 16.0 / MathType 7.8.2.441, installed x86 SDK. The bilingual README and skill were updated from the user's edited README and two supplied Word-layout examples; private examples are not shipped.

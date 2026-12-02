@@ -7,7 +7,7 @@ Only the latest release receives security fixes. Upgrade to it before reporting.
 ## Reporting a vulnerability
 
 Report privately through GitHub: open the repository's **Security** tab and choose
-[**Report a vulnerability**](https://github.com/felimet/mathtype-for-word/security/advisories/new).
+[**Report a vulnerability**](https://github.com/VisibleKarin/mathtype-for-word-karin/security/advisories/new).
 Do not open a public issue for a security problem.
 
 Include the release version, the client (Codex, Claude Code, or another MCP host), and the steps or the

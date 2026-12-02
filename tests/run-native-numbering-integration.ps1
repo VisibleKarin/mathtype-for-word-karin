@@ -154,7 +154,7 @@ try {
         Stop-Word
     }
     $result = [ordered]@{ok=$true; samples=$reports; method='Installed MathType macros; document-local MTEquationNumber2; no simple-number normalization'}
-    $result | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $folder 'mathtype-for-word-numbering-report.json') -Encoding utf8
+    $result | ConvertTo-Json -Depth 15 | Set-Content -LiteralPath (Join-Path $folder 'mathtype-for-word-karin-numbering-report.json') -Encoding utf8
     Write-JsonResult $result
 }
 catch { Write-JsonResult @{ok=$false;error=$_.Exception.ToString();location=$_.InvocationInfo.PositionMessage;stack=$_.ScriptStackTrace}; exit 1 }

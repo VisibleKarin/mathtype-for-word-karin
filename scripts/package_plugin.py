@@ -12,7 +12,7 @@ from pathlib import Path
 # .claude holds local agent settings and worktrees, each a full copy of the repository.
 EXCLUDED_DIRS = {".git", ".claude", "__pycache__", ".pytest_cache", "dist", "mathtype-for-word-workspace"}
 # Fixed, not the checkout folder name: a worktree or an export folder may be named anything.
-ARCHIVE_ROOT = Path("mathtype-for-word")
+ARCHIVE_ROOT = Path("mathtype-for-word-karin")
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
 
 
@@ -31,7 +31,7 @@ def package(root: Path, output: Path) -> str:
         root / ".claude-plugin" / "plugin.json",
         root / ".mcp.json",
         root / ".codex-mcp.json",
-        root / "skills" / "mathtype-for-word" / "SKILL.md",
+        root / "skills" / "mathtype-for-word-karin" / "SKILL.md",
     ]
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
@@ -53,14 +53,14 @@ def main() -> int:
     output = (
         Path(sys.argv[2])
         if len(sys.argv) > 2
-        else root / "dist" / "mathtype-for-word-plugin.zip"
+        else root / "dist" / "mathtype-for-word-karin-plugin.zip"
     )
     digest = package(root, output)
     print(f"Created: {output.resolve()}")
     print(f"SHA256: {digest}")
     if len(sys.argv) <= 2:
-        skill_root = root / "skills" / "mathtype-for-word"
-        skill_output = root / "dist" / "mathtype-for-word.skill"
+        skill_root = root / "skills" / "mathtype-for-word-karin"
+        skill_output = root / "dist" / "mathtype-for-word-karin.skill"
         with zipfile.ZipFile(skill_output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
             for path in sorted(skill_root.rglob("*")):
                 if path.is_file() and should_include(path, root):

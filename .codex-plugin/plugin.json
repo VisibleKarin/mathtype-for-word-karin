@@ -1,5 +1,5 @@
 {
-  "name": "mathtype-for-word",
+  "name": "mathtype-for-word-karin",
   "version": "0.1.0",
   "description": "Create, format and validate editable MathType equations in Microsoft Word.",
   "author": {
@@ -20,7 +20,7 @@
   "skills": "./skills/",
   "mcpServers": "./.codex-mcp.json",
   "interface": {
-    "displayName": "MathType for Word",
+    "displayName": "MathType for Word — Karin Fork",
     "shortDescription": "Editable MathType equations and local formatting in Word.",
     "longDescription": "Create, inspect, format and replace editable MathType equations in Word while preserving native numbering, references and surrounding content.",
     "developerName": "VisibleKarin (fork; Codex-assisted)",
