@@ -93,7 +93,7 @@ Semantic classes map to schema v1 as follows:
 | `display_numbered` | `display` | `true` | None |
 | `reference` | Not applicable | Not applicable | One unique `references[]` item targeting a `display_numbered` equation |
 
-Read the whole document before finalizing this table. A later semantic reference promotes its target from `display` to `display_numbered`. Multiple reference occurrences may share a target but must use different source markers.
+Read source context to map targets, preserving numbered versus unnumbered status and placement. Do not promote an unnumbered expression merely because later prose mentions it; ask if a requested dynamic reference has no numbered target. Multiple reference occurrences may share a target but must use different source markers. For existing-source conversion, explicitly use `numbering: "preserve"`, `exact_line_spacing: "keep"` and object-only inline insertion or local replacement; see [faithful reproduction](equation-fidelity.md).
 
 For example, use `numbering: "chapter_section"`, leave the first two equations' `break_before` as `none`, set the third to `next_section`, and the fourth to `next_chapter`. Their numbers become `(1.1.1)`, `(1.1.2)`, `(1.2.1)`, `(2.1.1)`. The complete mode and per-equation boundaries survive batched rendering/checkpoints. A native chapter break resets section and equation numbers; a native section break resets equation numbers.
 

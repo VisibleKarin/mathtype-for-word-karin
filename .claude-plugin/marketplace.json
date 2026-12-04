@@ -1,7 +1,7 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "mathtype-for-word-karin",
-  "description": "MathType for Word — Karin Fork: editable equations, local formatting, numbering and references.",
+  "description": "MathType for Word - Karin Fork: editable equations, local formatting, numbering and references.",
   "owner": {
     "name": "VisibleKarin",
     "url": "https://github.com/VisibleKarin"

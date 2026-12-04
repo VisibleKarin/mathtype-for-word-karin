@@ -8,9 +8,16 @@ All notable changes to this project are recorded here. The format follows
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
 
+### Source fidelity policy — 2026-12-04
+
+- Limit the skill to selected expressions/equations, their numbering and reference-number tokens. Preserve source appearance and surrounding prose; remove manuscript-writing advice and imposed mathematical typography rules.
+- Replace the old academic-style guide with source-fidelity and inline-representation references. Prefer Word characters only when they reproduce the source; mathematical accents require independent component/attachment review, with native MathType accents as the default route.
+- Preserve source size, layout and numbered status by default. Body-size matching, new display layout and renumbering require an explicit request. Document the renderer's compatibility defaults and the source-preserving operation choices.
+- Update bilingual README, UI metadata and eval expectations. Record a local Word/PDF comparison of accented characters in three fonts; do not treat it as a universal font certification. No runtime API or equation-conversion engine change.
+
 ### Naming update — 2026-12-02
 
-- Rename the fork, plugin, skill, MCP server, install references and archives to `mathtype-for-word-karin`; display **MathType for Word — Karin Fork**. Keep upstream attribution, license and historical records.
+- Rename the fork, plugin, skill, MCP server, install references and archives to `mathtype-for-word-karin`; display **MathType for Word - Karin Fork**. Keep upstream attribution, license and historical records.
 - Use a fork-specific bridge-root variable, batch-job directory and saved defaults filename while retaining the shared Office lock/recovery journals and PowerShell runtime. Existing upstream installations are not changed.
 - Rename the README language heading to Simplified Chinese (`简体中文`) and update its links. Version remains `0.1.0`.
 

@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-word-karin",
   "version": "0.1.0",
-  "description": "Create, format and validate editable MathType equations in Microsoft Word.",
+  "description": "Faithfully reproduce selected equations and numbering in Word; preserve source style and surrounding prose.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -11,7 +11,7 @@
     "microsoft-word",
     "microsoft-powerpoint",
     "equations",
-    "academic-writing",
+    "equation-conversion",
     "mcp",
     "claude",
     "codex",
@@ -20,9 +20,9 @@
   "skills": "./skills/",
   "mcpServers": "./.codex-mcp.json",
   "interface": {
-    "displayName": "MathType for Word — Karin Fork",
-    "shortDescription": "Editable MathType equations and local formatting in Word.",
-    "longDescription": "Create, inspect, format and replace editable MathType equations in Word while preserving native numbering, references and surrounding content.",
+    "displayName": "MathType for Word - Karin Fork",
+    "shortDescription": "Reproduce equations and numbering while preserving source style.",
+    "longDescription": "Convert selected expressions and MathType equations while preserving original appearance, native numbering and surrounding content. No manuscript rewriting or imposed notation conventions.",
     "developerName": "VisibleKarin (fork; Codex-assisted)",
     "category": "Productivity",
     "capabilities": [
@@ -30,9 +30,9 @@
       "Write"
     ],
     "defaultPrompt": [
-      "Replace Word markers with native MathType equations.",
-      "Add MathType-native equation numbers and references.",
-      "Set internal Full size for selected Word equations and verify the saved result."
+      "Reproduce selected expressions and equations as supplied.",
+      "Preserve the source typography, numbering and surrounding text.",
+      "Use Word characters only when they faithfully match; otherwise use MathType."
     ],
     "brandColor": "#0078D4"
   }

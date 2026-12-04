@@ -2,7 +2,7 @@
 
 ## Installing alongside upstream
 
-This fork uses `mathtype-for-word-karin` as its skill, plugin, marketplace and MCP service name, with display name **MathType for Word — Karin Fork**. Keep its program files and installed skill in separate directories from upstream. No existing installation is replaced by cloning this repository.
+This fork uses `mathtype-for-word-karin` as its skill, plugin, marketplace and MCP service name, with display name **MathType for Word - Karin Fork**. Keep its program files and installed skill in separate directories from upstream. No existing installation is replaced by cloning this repository.
 
 For a standalone copied skill, use the fork's MCP service, or set `MATHTYPE_KARIN_PLUGIN_ROOT` to this fork's absolute repository root before running its `scripts/invoke-bridge.ps1`. The upstream `MATHTYPE_WORD_PLUGIN_ROOT` is intentionally ignored, so an inherited setting cannot silently launch the old bridge.
 

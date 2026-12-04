@@ -1,8 +1,16 @@
 # Test report
 
+## Source fidelity and inline accents — 2026-12-04
+
+Policy update: the skill now reproduces selected source math and numbering without rewriting prose, imposing notation conventions, automatically matching body size, promoting numbers, or changing paragraph boundaries. The old academic-writing reference/wording-contract test was replaced with source-fidelity guidance and a real reference-link integrity check. Current eval prompts now preserve source text/styles and make any requested numbering explicit; the historical benchmark records are unchanged. The revised evals have not been independently executed as model-behavior benchmarks.
+
+Local rendering evidence: a synthetic DOCX compared Times New Roman, Cambria and Arial at 28 pt for italic U+0177, italic `y`+U+0302, and an italic base with a regular combining-mark run. In each tested font the first two rendered alike; hat geometry differed across fonts. A split mark style changed appearance but did not establish a general mathematical-attachment guarantee. Three genuine MathType accent objects (`hat`, `hat` with subscript, and bold-base `hat`) passed saved Full-size readback at 28 pt, MathML-tree/other-preference checks and local-package preservation checks. The final one-page Word PDF export was inspected for placement and visible accents; no user manuscript was changed. Poppler emitted the previously observed Symbol/ArialUnicode fallback warnings, with visible inspected symbols retained.
+
+The non-Office suite passed **125 tests: 119 passed, 6 environment/opt-in skips**; PowerShell parsing, skill validation and current reference links passed. These checks and the native-object comparison do not prove arbitrary cross-engine pixel identity or guarantee future agent behavior. Unreproduced source details must be reported rather than silently replaced by a standard style. This change affects skill policy/documentation and packaging; the runtime conversion API/engine is unchanged.
+
 ## Fork identity rename — 2026-12-02
 
-The fork now uses `mathtype-for-word-karin` for repository/install references, skill directory/frontmatter, plugin/marketplace manifests, MCP server identity and both release archives. Its display name is **MathType for Word — Karin Fork**; version stays `0.1.0`. The README heading/anchor now says `简体中文`.
+The fork now uses `mathtype-for-word-karin` for repository/install references, skill directory/frontmatter, plugin/marketplace manifests, MCP server identity and both release archives. Its display name is **MathType for Word - Karin Fork**; version stays `0.1.0`. The README heading/anchor now says `简体中文`.
 
 The non-Office suite passed **125 tests: 119 passed, 6 environment/opt-in skips**, including the real stdio MCP handshake/tool listing and plugin launcher. PowerShell parsing and skill validation passed. Added behavioral checks verify that default batch state is separate from upstream (while explicit overrides still work), and that a copied standalone fork cannot accidentally execute an upstream bridge inherited through `MATHTYPE_WORD_PLUGIN_ROOT`.
 

@@ -227,28 +227,14 @@ class StaticContractTests(unittest.TestCase):
                 self.assertTrue((ROOT / relative).is_file(), relative)
         self.assertGreaterEqual(file_based, 6)
 
-    def test_bilingual_academic_equation_contract(self) -> None:
-        text = (
-            ROOT / "skills" / "mathtype-for-word-karin" / "references" / "academic-equation-style.md"
-        ).read_text(encoding="utf-8")
-        for phrase in (
-            "如式 {{EQREF:",
-            "由式 {{EQREF:",
-            "其中，",
-            "as shown in Eq. {{EQREF:",
-            "where",
-            'mathvariant="italic"',
-            'mathvariant="bold"',
-            'mathvariant="normal"',
-            "Vector",
-            "Matrix or tensor",
-            "same mathematical role and style",
-            "Automatic classification and numbering",
-            "display_numbered",
-            "Promote any referenced display",
-            "不得列出未於正文說明的變數",
-        ):
-            self.assertIn(phrase, text)
+    def test_skill_reference_links_resolve(self) -> None:
+        skill = ROOT / "skills" / "mathtype-for-word-karin"
+        for path in skill.rglob("*.md"):
+            for target in re.findall(r"\]\(([^)]+)\)", path.read_text(encoding="utf-8")):
+                if ":" in target or target.startswith("#"):
+                    continue
+                with self.subTest(file=path.name, target=target):
+                    self.assertTrue((path.parent / target.split("#", 1)[0]).is_file())
 
     def test_installation_reference_names_exact_desktop_package(self) -> None:
         text = (ROOT / "skills" / "mathtype-for-word-karin" / "references" / "installation-matrix.md").read_text(encoding="utf-8")

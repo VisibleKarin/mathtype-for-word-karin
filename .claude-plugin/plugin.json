@@ -1,7 +1,7 @@
 {
   "name": "mathtype-for-word-karin",
   "version": "0.1.0",
-  "description": "Create, format and validate editable MathType equations in Microsoft Word.",
+  "description": "Faithfully reproduce selected equations and numbering in Word; preserve source style and surrounding prose.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"
   },
@@ -11,7 +11,7 @@
     "microsoft-word",
     "microsoft-powerpoint",
     "equations",
-    "academic-writing",
+    "equation-conversion",
     "mcp",
     "claude",
     "codex",

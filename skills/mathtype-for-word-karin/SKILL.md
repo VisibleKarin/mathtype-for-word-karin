@@ -1,30 +1,30 @@
 ---
 name: mathtype-for-word-karin
-description: Create and validate editable MathType equations in Word and PowerPoint, set internal Full size with saved readback, and replace selected Word equations while preserving nearby text, comments and native number/reference fields. Use for Equation.DSMT4 authoring, local equation edits, numbering and cross-references; ordinary Word variables need not become OLE objects.
+description: Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
   version: 0.1.0
 ---
 
-# MathType for Word — Karin Fork
+# MathType for Word - Karin Fork
 
 This personal fork was improved with Codex assistance. Use cautiously and review results on document copies.
 
 Use this fork's `mathtype-for-word-karin` MCP server when both versions are installed. The upstream `mathtype-for-word` server does not provide this fork's complete interface. Choose one version per document task.
 
-Create real MathType equations in DOCX and PPTX, preserving MathType-native Word numbering and references. Treat source Office files as user data: write a new output unless the user explicitly authorizes in-place replacement.
+Reproduce selected expressions, equations and numbering as supplied. Change only those targets and explicitly requested reference-number tokens; preserve source appearance and all other document content. Do not rewrite prose, add definitions or writing advice, correct mathematics, or enforce a typographic standard. Explicit target changes take precedence; otherwise preserve the source, including size, slant, weight and placement. Treat source Office files as user data: write a new output unless the user explicitly authorizes in-place replacement.
 
 ## Non-negotiable invariants
 
-- New equations are genuine `Equation.DSMT4` objects created by MathType Toggle TeX; formatting uses the installed native SDK and a verified empty MathType object.
+- New MathType objects are genuine `Equation.DSMT4` objects created by MathType Toggle TeX; native-object formatting uses the installed SDK and a verified empty MathType object. Faithful Word-character expressions do not need OLE conversion.
 - Numbered displays use MathType `MACROBUTTON MTPlaceRef` and `SEQ MTEqn` fields.
 - References use `MTCommand_InsertEqnRef`, its `MTReference` placeholder, and the target number's `MTPlaceRef` action. A resolved reference is a `GOTOBUTTON` containing a nested `REF` to a `ZEqnNum...` bookmark.
-- The default number format is simple Arabic equation number only: `(1)`, `(2)`, `(3)`, with chapter and section components disabled.
+- Preserve existing numbering and unnumbered status. Simple `(1)`, `(2)` is only a new-authoring default when numbering is requested without another format; it does not authorize reformatting a source document.
 - Marker rendering supports `numbering: simple|chapter|section|chapter_section|preserve`; the default stays simple for compatibility. Existing-document local edits preserve the source numbering scheme and fields. Refresh fields when their order or targets change; formatting alone does not require a field update.
 - Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, images, or manually typed numbers for requested MathType equations/fields. Ordinary prose variables and Word sub/superscripts may remain text. Use a fallback for requested equations only when explicitly accepted and clearly labeled.
 - PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.
-- Keep each symbol's mathematical role and font style consistent across display equations, inline math, prose, captions, and definitions.
+- Match each selected symbol's actual source style. Do not standardize its occurrences across equations, prose, captions or definitions according to an inferred mathematical role.
 - Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.
 
 ## Terminal selection
@@ -51,18 +51,20 @@ Create real MathType equations in DOCX and PPTX, preserving MathType-native Word
 
 ## Mandatory Word workflow
 
-Read [Word layout and conversion policy](references/word-layout-policy.md) for this fork's defaults: actual body-size matching, plain-text simple inline math, MathType displays, tab stops, grid/baseline preservation and user-confirmed continuation breaks.
+Read [faithful reproduction](references/equation-fidelity.md) and, when choosing an inline representation, [Word characters versus MathType](references/inline-representation.md). Word text is suitable only if it matches the original structure and appearance; a single mathematical hat may require MathType. Read [Word layout policy](references/word-layout-policy.md) for preserving paragraphs, size, grid and baseline.
 
 Choose the operation before using the marker renderer. For internal-size changes or replacement of existing objects, follow [local-equation-edits.md](references/local-equation-edits.md). That path preserves mixed paragraphs, soft-break explanations, comments, bookmarks and existing native fields; it does not require rebuilding the document or renumbering from 1. General structure-changing edits inside the same OLE identity are not implemented.
 
+Expressions retained or reproduced as Word characters bypass the MathType marker/render/Full-size steps; do not put them in an OLE conversion manifest. Preserve them with scoped run edits or leave them unchanged.
+
 1. Preserve the input DOCX and choose an explicit output path.
 2. Call `probe_mathtype_word` once per task, not before every render. Stop on a failed prerequisite; report the exact failed check.
-3. Inventory the whole document's equation candidates and later prose references, then classify them as `inline`, `display`, `display_numbered` or `reference` using [academic-equation-style.md](references/academic-equation-style.md). Prefer ordinary characters for simple inline math. For unmarked text or OMML, call `scan_mathtype_candidates`, review the mathematical structure and TeX, then use `mark_mathtype_document` to save a marked copy. OMML marks use the scan's one-based object index and source hash; plain-text marks use exact paragraph spans. For a reference, mark only `(1)`; `Eq.` or `式` stays in the prose. New display markers must be alone in their paragraph. Preserve existing mixed paragraphs by inserting only the replacement object (`layout: inline, numbered: false`) or using a local donor replacement, retaining native fields, tabs and soft breaks. Ask before joining/splitting paragraphs and rescan if boundaries change. See [Word layout policy](references/word-layout-policy.md) for the decision and marking contract.
+3. Inspect document context to identify only the requested expressions and reference targets. Preserve source inline/display placement and numbered status using [equation-fidelity.md](references/equation-fidelity.md); do not create numbers or change placement based on mathematical importance. Use ordinary Word characters only after the [inline representation checks](references/inline-representation.md). For unmarked text or OMML, scan, review the source structure and TeX, then mark a working copy. OMML marks use one-based object index and source hash; text marks use exact spans. Preserve surrounding words: mark only the reference number. For in-place conversion, use object-only inline insertion with `numbering: preserve` and `exact_line_spacing: keep`, retaining native fields, tabs, styles and breaks. New display markers alone in their paragraph are for explicitly requested new displays; do not restructure an existing paragraph to fit a tool.
 4. Create a schema v1 JSON manifest. Read [workflow-and-schema.md](references/workflow-and-schema.md) for the exact contract and examples.
-5. For mathematical typography, apply [academic-equation-style.md](references/academic-equation-style.md) within the requested scope. Follow the user's language and template for lead-ins, definitions, paragraph breaks and numbering. Report missing definitions when relevant; an equation edit does not authorize rewriting scientific prose or reformatting the whole manuscript.
+5. Encode the actual source appearance and grouping. Do not add lead-ins, definitions, units, punctuation, or style corrections. If a feature cannot be reproduced by the selected route, keep it or report that specific limitation rather than applying a convention.
 6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.
 7. Read the render result's `validation` (for a background job, `result.validation` from `get_mathtype_render_status` once it is `completed`). The bridge validates the saved file against the whole manifest before it publishes the output, so a successful render already carries the `ok: true` report; do not call `validate_mathtype_word_document` again for it. A render is incomplete until that report is `ok: true`. Call the validate tool only to re-check a document changed later, with the same manifest and the render's `existing_number_fields` and `existing_references`.
-8. Unless size preservation is requested, inspect the generated/replaced objects and format only those targets to destination body size with the local Full-size workflow. Keep its saved readback/structure report with the render's native-field report. Rendering itself uses MathType's current preferences; it does not automatically set Full. Validation rejects untranslated TeX (red text) and unmapped symbols (diamonds), but complex fractions, matrices, accents or nested scripts still need page inspection. Structural checks cannot prove typographic correctness.
+8. Preserve source equation sizes and styles by default. Use internal Full-size formatting only to match a measured source or an explicit size-change request; `match_context` is not a default. Keep saved readback and structure evidence. Rendering uses current MathType preferences, which may differ from the source, so verify and correct that difference within the selected object. Reopen/render and compare accents, scripts, fonts, size and baseline against the original. Report unresolved differences; structural success is not proof of identical appearance.
 9. Report the output path, counts, native number/reference mechanism, validation result, and any limitations.
 
 ## Mandatory PowerPoint workflow
@@ -70,7 +72,7 @@ Choose the operation before using the marker renderer. For internal-size changes
 1. Preserve the input PPTX and choose a distinct output path.
 2. Call `probe_mathtype_powerpoint` once per task. Stop and report the exact failed check when `powerpoint_ready` is false.
 3. Put each `{{MATH:id}}` marker alone in a top-level text box. PowerPoint does not support inline external objects.
-4. Create a presentation schema v1 manifest, apply [academic-equation-style.md](references/academic-equation-style.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md).
+4. Create a presentation schema v1 manifest, preserve the source according to [equation-fidelity.md](references/equation-fidelity.md), and read [powerpoint-workflow.md](references/powerpoint-workflow.md). If the floating-object renderer cannot retain the source placement/appearance, report that limitation.
 5. Call `render_mathtype_powerpoint_presentation`. Its result carries the validation of the saved presentation, which must be `ok: true`; call `validate_mathtype_powerpoint_presentation` only to re-check a presentation changed later.
 6. Render every output slide and inspect the full-size image. Structural OLE checks do not prove legibility or absence of overlap.
 7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.
@@ -117,12 +119,12 @@ Without Python, `-Action render` on the bridge renders in one Word session; use 
 - Map `display` to `layout: "display", numbered: false`.
 - Map `display_numbered` to `layout: "display", numbered: true`.
 - Map each `reference` occurrence to its own unique `references[].marker`; multiple markers may target the same numbered equation.
-- Promote a display to `display_numbered` when the full-document scan finds a specific later reference to it.
+- Preserve the source numbered state. A later reference is not permission to create a number; ask if the requested dynamic reference has no existing numbered target.
 - Only display equations may set `numbered: true`. Never create a reference to an unnumbered equation.
 - Every reference target must exist and be numbered.
 - Keep TeX on one line. Prefer MathType-compatible TeX primitives, and avoid the commands MathType does not translate ([troubleshooting.md](references/troubleshooting.md#tex-that-toggle-tex-does-not-translate)), such as `\bm`, `\widetilde`, `\lvert`, `\iff`, `\Longrightarrow`, `\lceil`, and `aligned`. Put an accent inside a bold command (`\boldsymbol{\tilde{M}}`, `\mathbf{\hat{x}}`), not around it: Word's PDF export drops an accent drawn around a bold symbol. Do not depend on document preambles, user macros, packages, `\label`, or `\ref`.
 - Escape backslashes correctly in JSON. For example, TeX `\frac{a}{b}` is JSON string `"\\frac{a}{b}"`.
-- `numbered` defaults to `false` and `references` may be omitted. A paragraph with exact line spacing, or a table row with an exact height, lower than a new equation switches to an at-least value of the same size; set `exact_line_spacing: "keep"` only when the user requires exact spacing, and report the clipped-equation warning.
+- `numbered` defaults to `false` and `references` may be omitted. For existing-source conversion, explicitly set `numbering: "preserve"` and `exact_line_spacing: "keep"`. The legacy renderer otherwise defaults to simple numbering and may relax exact heights; do not trigger those changes without a matching user request. Report any clipping instead of silently changing surrounding layout.
 
 ## Numbering and reference policy
 
@@ -145,7 +147,7 @@ The bridge temporarily suppresses blocking dialogs during headless automation an
 ## Editing existing documents
 
 - Inspect existing objects and use the local edit tools for replacement or internal size. Use markers for new equations; the marker renderer cannot directly rewrite an existing OLE object's internals.
-- Unless the user asks to preserve internal size, match the destination body size after rendering/replacement. Choose an explicit user/template pt or `full_size_pt: "match_context"` and retain the returned paragraph/basis evidence. Do not infer it from an equation, title or caption; ambiguous context requires an explicit pt value.
+- Preserve the selected source's internal size and visible typography. For conversion, use measured source properties rather than a presumed standard. Choose `full_size_pt: "match_context"` only if matching nearby body size is explicitly requested; ambiguous context then requires an explicit pt value.
 - Word font size, `ScaleWidth`/`ScaleHeight`, and visual shrinkage are not internal-size evidence. A zero scale readback does not establish 100% scaling. Require the saved internal Full-size report.
 - Local formatting changes only Full, preserving the object's other saved preferences. Never change global MathType defaults to format a single document.
 - For internal Full-size work, call `probe_mathtype_word` with `check_native_formatting: true` and require its `native_formatting.ok`. Start with `format_mathtype_equations`, which uses the installed native SDK directly. Do not first attempt `MTFormatEquations.DoFormatEquations`, `MTInitAPI`, or repair DLL paths by trial and error: that auxiliary VBA/WLL formatting path failed on the tested 7.8.2 host. This is not evidence that ordinary Toggle TeX/number/reference macros are unusable. See [local-equation-edits.md](references/local-equation-edits.md#first-use-and-sdk-preflight).
@@ -199,7 +201,8 @@ Treat any of these as a failed deliverable:
 - Existing-object inspection, internal size, local replacement and mixed paragraphs: [local-equation-edits.md](references/local-equation-edits.md)
 - Manifest design and end-to-end examples: [workflow-and-schema.md](references/workflow-and-schema.md)
 - Native field anatomy and Format Equation Numbers behavior: [numbering-and-references.md](references/numbering-and-references.md)
-- Academic placement, consistent symbol typography, definitions, units, and TeX/MathML guidance: [academic-equation-style.md](references/academic-equation-style.md)
+- Scope, faithful source typography and source-preserving TeX/MathML: [equation-fidelity.md](references/equation-fidelity.md)
+- Word-character boundary, mathematical accents and `ŷ`: [inline-representation.md](references/inline-representation.md)
 - Terminal selection plus Claude Code, Claude Desktop, Codex, and ChatGPT Desktop setup: [installation-matrix.md](references/installation-matrix.md)
 - Errors, recovery, and fallback boundary: [troubleshooting.md](references/troubleshooting.md)
 - MathType ribbon capability matrix and guarded interactive commands: [advanced-ribbon-operations.md](references/advanced-ribbon-operations.md)

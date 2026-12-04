@@ -25,7 +25,7 @@ Write a local edit plan (different from the marker-render manifest):
 }
 ```
 
-The size above is an example, not a default. Choose it from the user's/template's body style or explicit request and explain the choice. Avoid guessing from headings, captions, an equation's font size or mixed-size text. For automatic matching, use `full_size_pt: "match_context"`: the worker reads actual nonscript characters of the nearest eligible plain body paragraph, including direct formatting; it excludes headings, equations and fields and refuses an ambiguous size. The selected paragraph and basis are returned. It does not change the Normal/body style itself. `part` defaults to `word/document.xml`. Hashes are required and stale plans fail before publication. Each target occurs once.
+The size above is an example, not a default. Preserve the source size unless changing size is explicitly requested; during conversion use measured source sizes, not a presumed body-text standard. Explain any requested change. Avoid guessing from headings, captions, an equation's font size or mixed-size text. For an explicit request to match actual body text, use `full_size_pt: "match_context"`: the worker reads actual nonscript characters of the nearest eligible plain body paragraph, including direct formatting; it excludes headings, equations and fields and refuses an ambiguous size. The selected paragraph and basis are returned. It does not change the Normal/body style itself. `part` defaults to `word/document.xml`. Hashes are required and stale plans fail before publication. Each target occurs once.
 
 ## Internal Full size
 

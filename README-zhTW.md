@@ -1,4 +1,4 @@
-# MathType for Word — Karin Fork
+# MathType for Word - Karin Fork
 
 完整說明請參閱 [README 的簡體中文版](README.md#简体中文)；英文版位於同一文件上方。
 
