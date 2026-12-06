@@ -2,19 +2,37 @@
 
 ## English
 
-The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents use a local tool interface (MCP) to edit MathType equations in Word and PowerPoint quietly, without taking over the mouse or keyboard. This personal fork focuses on Word: reproducing selected expressions, equations and numbering from the supplied source. It converts representations where requested while preserving the original appearance and surrounding content.
+The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents use a local tool interface (MCP) to edit MathType equations in Word and PowerPoint quietly, without taking over the mouse or keyboard. This personal fork focuses on Word: reproducing selected expressions, equations and numbering from the supplied source. It aims to preserve the original appearance and surrounding content when converting representations as requested.
 
 This fork's skill, plugin and MCP service are named `mathtype-for-word-karin`, allowing a separate installation from upstream. See the [installation guide](skills/mathtype-for-word-karin/references/installation-matrix.md); choose one version for each document task.
 
 ### What this fork changes
 
-1. **Native numbering and references through MCP.** The normal render, validation and field-update tools now support continuous, chapter, section, and chapter–section numbering, such as `(1)`, `(2-1)` and `(2.3.1)`. MathType's own equation breaks, numbers and references work together, avoiding a separate hand-built list-numbering scheme. MathType still uses Word fields internally. Equation chapters/sections are independent of Word sections and heading styles; their boundaries must be specified explicitly.
-2. **Preserve the original size and appearance.** Keep the source font, size, weight, slant and script/fraction hierarchy; do not automatically match body text or apply a publication style. When a size change is explicitly requested, internal Full-size formatting and actual-body-size matching remain available, with saved readback. Report differences the conversion cannot reproduce.
-3. **Local edits in an existing document.** Inspect the source equation, review its mathematical content, mark only the selected OMML objects, and render editable MathType replacements in a working copy. Existing MathType objects can also be replaced locally together with their preview, dimensions and baseline. Preserve surrounding text, breaks, comments and native references wherever the selected range permits. A separate output file protects the original; the document does not need to be rebuilt from scratch.
-4. **Choose inline representation by fidelity.** Prefer Word characters with true subscript/superscript formatting only when they reproduce the original. A single mathematical accented variable can require MathType: italic text `ŷ` is not a reliable substitute for an independently styled base and hat. Complex accents, scripts and two-dimensional structures use MathType when characters cannot match. Do not globally change grid or baseline settings.
-5. **Preserve placement and surrounding layout.** Keep original inline/display placement, tabs, breaks, indentation, line spacing and existing numbered status. Do not add or reword lead-ins/definitions or create numbers because a formula seems important. New centered displays with right-tab numbers remain available when explicitly requested; in-place conversions insert only the object.
-6. **Reproduce, rather than edit the manuscript.** Compare source and result for duplicated content, lost accents and changed scripts/fractions, then inspect the saved appearance. The skill handles expressions/equations, their numbers and reference-number tokens only. It does not provide writing advice, normalize notation, rewrite prose or correct derivations.
-7. **Check the formatting route before first use.** For internal-size work, check the installed SDK, worker architecture, exported functions and actual SDK connection. Start with the verified native SDK route, avoiding the auxiliary VBA/WLL formatting route that failed on the tested machine. Report the failing stage before editing a document. This does not establish the root cause of the old VBA initialization failure.
+> **Important: the original skill includes rules for standardizing equation styles; this fork removes that standardization layer.**
+>
+> For an existing document, this fork instructs the AI to reproduce or convert only the selected expressions, equations and numbering according to the source. It does not normalize their styles or edit surrounding prose. If faithful reproduction is not possible, it must report the difference. Fidelity to the source does not mean correcting the source.
+>
+> **For newly created equations, this skill supplies no academic style standard or guarantee of formatting correctness.** Style decisions and their assessment rely on the AI model you use and the relevant skills you have installed and enabled. The rendered appearance also depends on MathType's conversion support, available fonts and Word layout. Successful conversion or structural validation does not establish compliance with a writing or typesetting standard.
+
+The comparison below uses the original skill **1.4.3** as its baseline. Source preservation is a workflow requirement, not a guarantee of lossless conversion for every document; the detailed capabilities and limits follow the table.
+
+| Area | Original skill | This skill |
+|---|---|---|
+| Style and scope | Includes consistent equation-style rules, lead-ins and symbol explanations. | Reproduce selected math and numbering; no style unification or prose editing. |
+| Inline expressions | Focuses on conversion through MathType equation markers. | Prefer Word characters when faithful; use MathType when the structure requires it. |
+| Numbering and references | Already uses MathType-native continuous numbering and references. | Adds chapter/section numbering options to the regular MCP interfaces. |
+| Word equations (OMML) | Can scan them; the text-marking route does not directly mark OMML objects. | Adds marking of selected complete OMML objects, using reviewed TeX. |
+| Existing MathType objects and size | Creates objects; lacks dedicated local replacement and internal-size tools. | Adds local object replacement and internal Full-size changes with saved readback. |
+| Source layout | Uses independent display paragraphs and preset alignment. | Requires source-layout preservation through suitable options and local operations. |
+| Checks | Already probes Word/MathType and checks objects, numbers and references. | Adds formatting-SDK preflight and saved readback for supported local operations. |
+
+1. **Native numbering and references through MCP.** The original already uses MathType-native continuous numbers and references. This fork extends the normal render, validation and field-update tools to common numeric chapter, section and chapter–section schemes, such as `(1)`, `(2-1)` and `(2.3.1)`. MathType's own equation breaks, numbers and references work together, avoiding a separate hand-built list-numbering scheme. MathType still uses Word fields internally. Equation chapters/sections are independent of Word sections and heading styles; their boundaries must be specified explicitly. Arbitrary starting chapter/section values and the More Breaks / Modify Break dialogs are not automated.
+2. **Preserve the original size and appearance.** Keep the source font, size, weight, slant and script/fraction hierarchy; do not automatically match body text or apply a publication style. On explicit request, the internal Full (main size) can be changed or matched to actual body-text size, with saved readback. This formatter changes Full, not every component's font or style; rendering uses MathType preferences, so the AI must compare the result with the source and report differences it cannot reproduce.
+3. **Local edits in an existing document.** Inspect the source equation, review its mathematical content, mark only the selected Word equations (OMML), and render editable MathType replacements in a working copy. The AI must inspect the source structure and supply reviewed TeX; this is not a general automatic OMML-to-TeX converter. Existing MathType objects can also be replaced locally using a prepared, reviewed MathType donor, together with its preview, dimensions and baseline. Preserve surrounding text, breaks, comments and native references wherever the selected range permits. A separate output file protects the original; the document does not need to be rebuilt from scratch. This is object replacement, not general editing within an unchanged OLE object.
+4. **Choose inline representation by fidelity.** Prefer Word characters with true subscript/superscript formatting only when they reproduce the original. A single mathematical accented variable can require MathType: italic text `ŷ` is not a reliable substitute for an independently styled base and hat. Complex accents, scripts and two-dimensional structures use MathType when characters cannot match. This choice is an AI workflow rule; expressions kept as Word characters use scoped text edits rather than the MathType renderer. Do not globally change grid or baseline settings.
+5. **Preserve placement and surrounding layout.** Keep original inline/display placement, tabs, breaks, indentation, line spacing and existing numbered status. Do not add or reword lead-ins/definitions or create numbers because a formula seems important. New centered displays with right-tab numbers remain available when explicitly requested. For existing-document conversion, use local replacement or object-only inline insertion with `numbering: preserve` and `exact_line_spacing: keep`. The renderer otherwise defaults to simple numbering and line-spacing adjustment, and its display route rebuilds tab stops; default rendering is not automatic layout preservation.
+6. **Reproduce, rather than edit the manuscript.** Compare source and result for duplicated content, lost accents and changed scripts/fractions, then inspect the saved appearance. The skill handles expressions/equations, their numbers and reference-number tokens only. It does not provide writing advice, normalize notation, rewrite prose or correct derivations. Automated checks have a narrower scope: the marker renderer checks objects and native fields; Full-size formatting compares before/saved MathML structure; local replacement checks the saved object against its reviewed donor. These do not automatically prove equivalence for arbitrary conversions, visual identity or mathematical correctness; source comparison and visual review are still required.
+7. **Check the formatting route before first use.** The original already checks Word/MathType prerequisites. This fork additionally checks the installed SDK, worker architecture, exported functions and actual SDK connection before internal-size work. Start with the verified native SDK route, avoiding the auxiliary VBA/WLL formatting route that failed on the tested machine. Report the failing stage before editing a document. This does not establish the root cause of the old VBA initialization failure.
 
 Illustrated explanations are planned for the future. The [inline-character boundary](skills/mathtype-for-word-karin/references/inline-representation.md) explains the accent case. Detailed inputs and limits are in the [workflow](skills/mathtype-for-word-karin/references/workflow-and-schema.md) and [local-edit guide](skills/mathtype-for-word-karin/references/local-equation-edits.md).
 
@@ -22,25 +40,43 @@ Illustrated explanations are planned for the future. The [inline-character bound
 
 Based on **Jia-Ming Zhou (Felimet)**'s [mathtype-for-word](https://github.com/felimet/mathtype-for-word). The original [MIT license](LICENSE) and copyright notices are retained; see the upstream README for its full introduction.
 
-These changes were implemented **with Codex assistance** and remain experimental. **Use cautiously**, test document copies, and review both mathematical content and layout. Local tests use Windows desktop Word **16.0** and MathType **7.8.2.441** with its x86 SDK. Other installations need their own prerequisite checks. The local interface depends on installed desktop Word and MathType.
+These changes were implemented **with Codex assistance** and remain experimental. **Use cautiously**, test document copies, and review both mathematical content and layout. Local tests use Windows desktop Word **16.0** and MathType **7.8.2.441** with its x86 SDK. The new local replacement and internal-size tools are limited to supported inline objects in the main DOCX body; they do not cover arbitrary containers or PowerPoint size formatting. The x64 SDK route has not been live tested. Other installations need their own prerequisite checks. The local interface depends on installed desktop Word and MathType.
 
 ---
 
 ## 简体中文
 
-[原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 通过本地工具接口（MCP）静默编辑 Word 和 PowerPoint 中的 MathType 公式，无需接管桌面键鼠。本 fork 主要面向 Word，依据原稿复原选定的公式、表达式及其编号；按要求转换实现方式，并保留原有外观和周围内容。
+[原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 通过本地工具接口（MCP）静默编辑 Word 和 PowerPoint 中的 MathType 公式，无需接管桌面键鼠。本 fork 主要面向 Word，依据原稿复原选定的公式、表达式及其编号；按要求转换实现方式，以保留原有外观和周围内容为执行目标。
 
 本 fork 的 skill、插件及 MCP 服务统一命名为 `mathtype-for-word-karin`，可与原版分开安装。具体步骤见[安装说明](skills/mathtype-for-word-karin/references/installation-matrix.md)；每次文档任务请选择其中一个版本。
 
 ### 改动内容
 
-1. **通过 MCP 使用 MathType 原生编号和引用。** 常规渲染、验证和字段更新接口支持连续编号、按章、按节及按章和节编号，例如 `(1)`、`(2-1)`、`(2.3.1)`，最后一种表示第 2 章第 3 节的第 1 个公式。公式章、节标记与编号、引用由 MathType 配套管理，便于多章节文档统一处理，无需另拼一套手动多级列表。MathType 底层仍使用 Word 字段；它的公式章、节独立于 Word 分节符和标题样式，需要明确指定边界。
-2. **保留原稿字号与外观。** 以原稿的字体、字号、粗斜体和上下标／分式层级为准，不默认匹配正文字号，也不套用某种投稿或排版规范。明确要求调整字号时，仍可设置内部 Full（主字号）或匹配正文实际字符字号，并在保存后读回核验；无法忠实复原的差异需明确说明。
-3. **在现有文档中局部修改。** 先核对原公式内容，再精确标记选定的 OMML 对象，在工作副本中生成 MathType 公式。已有 MathType 对象也可局部替换，并同步预览、尺寸和基线。在目标范围允许的情况下，保留相邻文字、软硬回车、批注及原生编号引用。另存输出用于保护原稿，不必从头重建整篇文档。
-4. **按能否忠实复原选择行内实现。** 行内（inline）指与正文混排的数学内容。只有普通字符及 Word 上下标能复现原稿时，才优先使用它们；单个带帽变量也可能需要 MathType，例如不能把斜体文字 `ŷ` 默认视为“斜体基底＋独立帽号”的可靠替代。字符无法复现的重音、复杂上下标或二维结构改用 MathType，不全局调整网格或基线。
-5. **保留公式位置和周围版式。** 保留原有行内／显示位置、制表位、软硬回车、缩进、行距及有无编号状态。不新增或改写引导语、符号说明，也不因判断公式重要而补编号。明确要求新建显示公式时，仍可采用居中公式、右对齐编号；现有文档的原位转换只替换公式对象。
-6. **只负责复原，不负责稿件编辑。** 对照原稿检查内容重复、重音丢失、上下标或分式层级变化，再检查保存后的外观。职责限于公式／表达式、编号及引用中的号码部分，不提供写作规范提醒，不统一符号风格，不改写正文，也不替用户纠正推导。
-7. **补充首次使用检查。** 处理内部字号前，检查本机 SDK、辅助进程位数、所需接口和实际连接。直接采用已验证的原生 SDK 路线，避免先走本机曾失败的旧 VBA／WLL 格式化链路，并在编辑文档前报告具体失败阶段。这不等于已查明旧宏初始化失败的根因。
+> **使用前请注意：原 skill 包含对公式样式进行统一的规则；本 fork 已移除这套统一规则。**
+>
+> 对于已有文档，本 fork 要求 AI 严格依据原文档复原、转换选定的公式／表达式及其编号，不主动统一样式，也不修改其它正文。无法忠实复原时，应明确报告差异。复原原稿不等于纠正原稿；原稿本身不规范，也不会因此自动规范化。
+>
+> **如果是新建公式，本 skill 不额外提供学术排版规范，也不保证其格式正确性。** 规范的选择和判断依赖于你使用的 AI 模型，以及已安装并启用的相关 skill；实际显示还受 MathType 转换支持、可用字体及 Word 版式影响。转换成功或结构验证通过，不代表符合某种写作、投稿或排版规范。
+
+下表以原 skill **1.4.3** 为比较基线。“保留原稿”是工作流程要求，不是对任意文档均可自动无损转换的保证；具体功能与限制见表后的详细说明。
+
+| 对比项 | 原 skill | 本 skill |
+|---|---|---|
+| 样式与职责 | 包含统一公式样式、补充引导语和符号说明的规则。 | 只复原选定的数学内容及编号，不统一样式、不编辑正文。 |
+| 行内表达式 | 以 MathType 公式标记转换为主。 | 能忠实复现时优先使用 Word 字符，结构需要时使用 MathType。 |
+| 编号与引用 | 已支持 MathType 原生连续编号和引用。 | 在常规 MCP 接口中增加章、节编号选项。 |
+| Word 自带公式（OMML） | 可扫描；文字标记流程不能直接标记 OMML 对象。 | 新增对选定完整 OMML 对象的标记，转换需经核对的 TeX。 |
+| 已有 MathType 对象与字号 | 可生成对象；没有专用的局部替换和内部字号接口。 | 新增对象局部替换、内部 Full 主字号调整及保存后读回。 |
+| 原稿版式 | 显示公式采用独立段落与预设对齐方式。 | 要求通过适当的保留参数和局部处理保留原布局。 |
+| 检查机制 | 已有 Word／MathType 探测及对象、编号、引用检查。 | 补充格式化 SDK 预检及受支持局部操作的保存后读回。 |
+
+1. **通过 MCP 使用 MathType 原生编号和引用。** 原版已使用 MathType 原生连续编号和引用；本版在常规渲染、验证和字段更新接口中扩展了常用的数字章、节编号，支持连续、按章、按节及按章和节编号，例如 `(1)`、`(2-1)`、`(2.3.1)`，最后一种表示第 2 章第 3 节的第 1 个公式。公式章、节标记与编号、引用由 MathType 配套管理，无需另拼一套手动多级列表。MathType 底层仍使用 Word 字段；它的公式章、节独立于 Word 分节符和标题样式，需要明确指定边界。任意指定起始章／节值及“更多分隔符／修改分隔符”对话框尚未自动化。
+2. **保留原稿字号与外观。** 以原稿的字体、字号、粗斜体和上下标／分式层级为准，不默认匹配正文字号，也不套用某种投稿或排版规范。明确要求调整字号时，仍可设置内部 Full（主字号）或匹配正文实际字符字号，并在保存后读回核验。此格式化工具只调整 Full，不会逐项克隆所有字体和样式；渲染也受 MathType 当前设置影响，因此仍需由 AI 对照原稿检查，无法忠实复原的差异需明确说明。
+3. **在现有文档中局部修改。** 先核对原公式内容，再精确标记选定的 Word 自带公式（OMML），在工作副本中生成 MathType 公式。AI 需检查原公式结构并提供经核对的 TeX，程序没有实现任意 OMML 到 TeX 的全自动转换。已有 MathType 对象也可用准备好、核对过的 MathType 公式局部替换，并同步其预览、尺寸和基线。在目标范围允许的情况下，保留相邻文字、软硬回车、批注及原生编号引用。另存输出用于保护原稿，不必从头重建整篇文档；这种操作是替换对象，并非在保持原 OLE 对象身份的前提下任意修改其结构。
+4. **按能否忠实复原选择行内实现。** 行内（inline）指与正文混排的数学内容。只有普通字符及 Word 上下标能复现原稿时，才优先使用它们；单个带帽变量也可能需要 MathType，例如不能把斜体文字 `ŷ` 默认视为“斜体基底＋独立帽号”的可靠替代。字符无法复现的重音、复杂上下标或二维结构改用 MathType。这是给 AI 的工作规则；保留为 Word 字符的表达式采用局部文字编辑，不经过 MathType 渲染器。不全局调整网格或基线。
+5. **保留公式位置和周围版式。** 保留原有行内／显示位置、制表位、软硬回车、缩进、行距及有无编号状态。不新增或改写引导语、符号说明，也不因判断公式重要而补编号。明确要求新建显示公式时，仍可采用居中公式、右对齐编号。现有文档需选择局部替换，或仅插入公式对象，并显式设置 `numbering: preserve`、`exact_line_spacing: keep`。渲染器默认仍使用连续编号并调整行距，显示公式流程还会重设制表位；直接使用默认参数不等于自动保留原版式。
+6. **只负责复原，不负责稿件编辑。** 对照原稿检查内容重复、重音丢失、上下标或分式层级变化，再检查保存后的外观。职责限于公式／表达式、编号及引用中的号码部分，不提供写作规范提醒，不统一符号风格，不改写正文，也不替用户纠正推导。自动检查的范围较窄：标记渲染检查对象和原生字段；Full 字号调整比较修改前与保存后的 MathML 结构；局部替换核对保存后的对象是否与经审查的替换公式一致。这些检查不能自动证明任意转换前后等价、外观完全一致或数学内容正确，仍需对照原稿并检查显示效果。
+7. **补充首次使用检查。** 原版已检查 Word／MathType 基础依赖；本版在处理内部字号前，进一步检查本机 SDK、辅助进程位数、所需接口和实际连接。直接采用已验证的原生 SDK 路线，避免先走本机曾失败的旧 VBA／WLL 格式化链路，并在编辑文档前报告具体失败阶段。这不等于已查明旧宏初始化失败的根因。
 
 （图片说明待未来加入）
 
@@ -52,4 +88,4 @@ These changes were implemented **with Codex assistance** and remain experimental
 
 ### 使用提示
 
-本 fork 的改进在 **Codex 的帮助下实现**，仍属个人实验性版本，**请谨慎使用**。建议先在文档副本上测试，并人工检查公式内容和排版。本地实测环境为 Windows 桌面版 **Word 16.0、MathType 7.8.2.441（x86 SDK）**；其他环境需先检查。使用时仍需本机安装桌面版 Word 和 MathType。
+本 fork 的改进在 **Codex 的帮助下实现**，仍属个人实验性版本，**请谨慎使用**。建议先在文档副本上测试，并人工检查公式内容和排版。本地实测环境为 Windows 桌面版 **Word 16.0、MathType 7.8.2.441（x86 SDK）**；新增局部替换与内部字号工具仅覆盖受支持的 DOCX 正文内嵌对象，不覆盖任意容器或 PowerPoint 字号调整；x64 SDK 路线尚未实机验证。其他环境需先检查。使用时仍需本机安装桌面版 Word 和 MathType。
