@@ -388,6 +388,13 @@ for _name, _description, _properties, _required, _read_only in (
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "donor_path": {"type": "string"}, "overwrite": {"type": "boolean", "default": False}},
      ["input_path", "output_path", "manifest_path", "donor_path"], False),
+    ("replace_mathtype_native_chain",
+     "Replace selected existing DOCX equations with a restricted native MathType PILE calculation chain. The plan "
+     "supplies explicit simple rows such as x=1+2+3, =3+3 and =6; the SDK writes hand-built MTEF so the equals signs "
+     "are aligned by MathType relation alignment, with inline right-hand sides rather than centered array cells. Fractions, "
+     "scripts, fences, accents, matrices and unsupported operators are rejected instead of encoded.",
+     {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
+      "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
 ):
     TOOLS.append({"name": _name, "description": _description,
                   "inputSchema": {"type": "object", "properties": _properties, "required": _required, "additionalProperties": False},
@@ -407,6 +414,10 @@ def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         refusal = _refuse_during_render_job("format-native")
         if refusal:
             return refusal
+        if name == "replace_mathtype_native_chain":
+            return mathtype_local.native_chain_equations(arguments["input_path"], arguments["output_path"],
+                                                         arguments["manifest_path"], bool(arguments.get("overwrite")),
+                                                         bridge=_invoke_bridge)
         return mathtype_local.format_equations(arguments["input_path"], arguments["output_path"],
                                                arguments["manifest_path"], bool(arguments.get("overwrite")), bridge=_invoke_bridge)
     except Exception as exc:
@@ -990,7 +1001,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     }
     local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
              "probe_mathtype_word": _probe_word}
-    for tool_name in ("inspect_mathtype_equations", "format_mathtype_equations", "replace_mathtype_equations"):
+    for tool_name in ("inspect_mathtype_equations", "format_mathtype_equations", "replace_mathtype_equations",
+                      "replace_mathtype_native_chain"):
         local[tool_name] = lambda args, name=tool_name: _local_equations(name, args)
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")

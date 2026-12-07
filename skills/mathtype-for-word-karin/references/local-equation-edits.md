@@ -53,6 +53,28 @@ The response includes `preferences_readback: saved_mtef`, `clipboard_used: false
 
 Internal-size formatting no longer copies equations or uses the system clipboard for preference readback. The source and saved preference records are checked directly, including font/encoding definitions, other size dimensions, spacing, style roles and prefix extension records. Unknown or malformed preference preambles stop the operation before Office starts; there is no automatic clipboard fallback. It still shares the Office bridge lock. Do not run it with another Office job. It does not change global defaults, paragraph styles, exact line spacing or row heights. Inspect the output for clipping/collisions and coordinate any needed layout change with the document workflow.
 
+## Restricted native calculation chain
+
+For a selected existing placeholder or degraded array equation that must become a simple relation-aligned calculation chain, use `replace_mathtype_native_chain(input_path, output_path, manifest_path, overwrite=false)`. The plan operation contains exactly `target`, `chain` and `full_size_pt`:
+
+```json
+{
+  "schema_version": 1,
+  "source_sha256": "<from source inspection>",
+  "operations": [
+    {
+      "target": {"part": "word/document.xml", "index": 1, "native_sha256": "<old native hash>"},
+      "chain": ["x=1+2+3", "=3+3", "=6"],
+      "full_size_pt": "match_context"
+    }
+  ]
+}
+```
+
+Like internal Full-size work, call `probe_mathtype_word` with `check_native_formatting: true` and require `native_formatting.ok: true`; the restricted worker repeats the SDK checks before opening its private carrier. The worker writes a restricted MTEF 5 `PILE` with relation alignment and one `LINE` per requested row, rather than placing each right-hand side in an `array`/`matrix` cell. After MathType saves and reopens the carrier, the local publisher independently reads back MathML, requires one inline cell per row and exact normalized row text, reads back Full size, verifies the saved native object matches the verified carrier, and grafts only the selected OLE, preview, geometry and baseline back to the source.
+
+This route is intentionally narrow. It supports only ASCII letters, digits, `=`, `+` and `-`; every chain row must contain `=`. Fractions, subscripts/superscripts, fences, accents, Greek letters, other relation operators, templates and matrices are rejected before Office starts instead of being hand-encoded. It currently supports main-document inline equations only. The ordinary Toggle TeX renderer still cannot emit a native PILE directly; use this post-render/local replacement route only after inspecting the selected object and reviewing the requested chain, and inspect a PDF or page render for visual alignment.
+
 ## Local replacement from a donor
 
 Generate and validate a small donor DOCX through the ordinary marker workflow. Set its internal size if required, then inspect both source and donor. Call `replace_mathtype_equations(input_path, output_path, manifest_path, donor_path, overwrite=false)` with:
@@ -83,6 +105,7 @@ From the full plugin root (use absolute paths):
 python scripts/mathtype_local.py inspect --input $sourceDocx
 python scripts/mathtype_local.py format --input $sourceDocx --output $outputDocx --manifest $localPlan
 python scripts/mathtype_local.py replace --input $sourceDocx --output $outputDocx --manifest $localPlan --donor $donorDocx
+python scripts/mathtype_local.py native-chain --input $sourceDocx --output $outputDocx --manifest $localChainPlan
 ```
 
 - Internal-size formatting currently supports inline equations in the main document, MTEF 5, with the installed native SDK and vendor blank template. Other stories and floating objects require separate work. x86 is live tested; x64 compilation is routed by DLL machine type but is not live tested.

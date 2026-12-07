@@ -21,6 +21,8 @@ from xml.dom import minidom as DOM
 from xml.etree import ElementTree as ET
 from urllib.parse import unquote
 
+from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
+
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 O = "urn:schemas-microsoft-com:office:office"
@@ -632,9 +634,92 @@ def format_equations(input_path, output_path, manifest_path, overwrite=False, br
         return _publish(source, output_path, pairs, overwrite, evidence)
 
 
+def native_chain_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
+    """Replace selected placeholder equations with native MTEF PILE relation-aligned chains.
+
+    This is deliberately narrower than the general renderer: only plain ASCII variables,
+    digits, ``=``, ``+`` and ``-`` are encoded. Everything else must stay on the reviewed
+    TeX/array or donor-replacement path.
+    """
+    source = Package(input_path)
+    _output_path(source, output_path, overwrite)
+    plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
+    if not isinstance(plan, dict) or plan.get("schema_version") != 1:
+        raise ValueError("Native-chain plan requires schema_version 1.")
+    if plan.get("source_sha256") != source.digest:
+        raise ValueError("Source SHA-256 changed; inspect and review the native-chain edit plan again.")
+
+    operations = plan.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("Native-chain plan needs a nonempty operations array.")
+    jobs = []
+    seen = set()
+    for op in operations:
+        if set(op) != {"target", "chain", "full_size_pt"}:
+            raise ValueError("Native-chain operations require exactly target, chain and full_size_pt.")
+        size = op["full_size_pt"]
+        if size != "match_context" and (isinstance(size, bool) or not isinstance(size, (float, int))
+                                        or not math.isfinite(size) or not 1 <= size <= 127):
+            raise ValueError("full_size_pt must be a finite number between 1 and 127, or match_context.")
+        target = source.target(op["target"])
+        key = (target["part"], target["index"])
+        if key in seen:
+            raise ValueError("Duplicate native-chain target.")
+        seen.add(key)
+        if target["part"] != MAIN:
+            raise ValueError("Native-chain replacement currently supports main-document inline equations only.")
+        chain = validate_chain_lines(op["chain"])
+        jobs.append((target, size, chain))
+
+    with tempfile.TemporaryDirectory(prefix="mathtype-native-chain-") as folder:
+        work = Path(folder)
+        carrier = work / "carrier.docx"
+        job = {"input_path": str(source.path), "output_path": str(carrier), "work_dir": str(work), "operations": []}
+        for target, size, chain in jobs:
+            placeholder_size = 10.5 if size == "match_context" else float(size)
+            mtef_path = work / f"{target['index']}.mtef"
+            mtef_path.write_bytes(build_chain_mtef(chain, placeholder_size))
+            job["operations"].append({"index": target["index"], "full_size_pt": size, "chain": chain,
+                                      "mtef_path": str(mtef_path)})
+        job_path = work / "job.json"
+        job_path.write_text(json.dumps(job, ensure_ascii=True), encoding="utf-8")
+
+        if bridge is None:
+            import mcp_server
+            import mathtype_batch
+            mathtype_batch.refuse_concurrent_job()
+            bridge = mcp_server._invoke_bridge
+        result = bridge("format-native", {"manifest_path": str(job_path)})
+        if not result.get("ok"):
+            return result
+
+        donor = Package(carrier)
+        evidence = []
+        pairs = []
+        for target, size, chain in jobs:
+            index = target["index"]
+            actual_size = size
+            if size == "match_context":
+                basis = json.loads((work / f"{index}-target.json").read_text(encoding="utf-8-sig"))
+                actual_size = float(basis["full_size_pt"])
+            saved = (work / f"{index}-saved.mml").read_text(encoding="utf-8-sig")
+            saved_rows = chain_mathml_rows(saved)
+            if saved_rows != chain:
+                raise ValueError(f"Native chain #{index} readback does not match the requested relation-aligned rows.")
+            replacement = next(r for r in donor.objects if r["part"] == MAIN and r["index"] == index)
+            actual, new_prefs = native_preferences(mtef(donor.data[replacement["embedding"]]))
+            if abs(actual - actual_size) > 0.001:
+                raise ValueError(f"Native chain #{index} failed Full-size readback.")
+            pairs.append((target, donor, replacement))
+            evidence.append({"index": index, "chain": chain, "saved_full_size_pt": actual,
+                             "mathml_rows": saved_rows, "native_alignment": "relation",
+                             "clipboard_used": False, "saved_native_sha256": replacement["native_sha256"]})
+        return _publish(source, output_path, pairs, overwrite, evidence)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "format", "replace"))
+    parser.add_argument("action", choices=("inspect", "format", "replace", "native-chain"))
     parser.add_argument("--input", required=True)
     parser.add_argument("--output")
     parser.add_argument("--manifest")
@@ -648,6 +733,8 @@ def main():
             raise ValueError("format/replace require --output and --manifest.")
         elif args.action == "format":
             result = format_equations(args.input, args.output, args.manifest, args.overwrite)
+        elif args.action == "native-chain":
+            result = native_chain_equations(args.input, args.output, args.manifest, args.overwrite)
         elif not args.donor:
             raise ValueError("replace requires --donor.")
         else:

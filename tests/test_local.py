@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import mathtype_local as local
 import mcp_server
+from mtef_chain import build_chain_mtef, validate_chain_lines
 
 
 def compound(payload: bytes) -> bytes:
@@ -236,6 +237,98 @@ class LocalEquationTests(unittest.TestCase):
         result = local.format_equations(self.source, self.output, self.plan, bridge=lambda *args: {"ok": False, "error": "SDK unavailable"})
         self.assertEqual(result["error"], "SDK unavailable")
         self.assertFalse(self.output.exists())
+
+    def test_chain_mtef_builder_uses_relation_pile_and_validates_rows(self):
+        data = build_chain_mtef(["x=1", "=2"], 10.5)
+        self.assertTrue(data.startswith(b"\x05\x01\x00\x07\x08"))
+        self.assertIn(bytes([4, 0, 4, 1]), data)
+        self.assertTrue(data.endswith(b"\x00\x00"))
+        with self.assertRaises(ValueError):
+            validate_chain_lines(["x+1"])
+        with self.assertRaises(ValueError):
+            validate_chain_lines(["x=\\frac{1}{2}"])
+
+    @staticmethod
+    def chain_mathml(lines):
+        def token(ch):
+            tag = "mi" if ch.isalpha() else "mn" if ch.isdigit() else "mo"
+            return f"<{tag}>{ch}</{tag}>"
+        rows = "".join(f"<mtr><mtd>{''.join(token(ch) for ch in line)}</mtd></mtr>" for line in lines)
+        return '<math xmlns="http://www.w3.org/1998/Math/MathML"><mtable>' + rows + "</mtable></math>"
+
+    def fake_chain_bridge(self, size="10.5"):
+        def run(action, args):
+            self.assertEqual(action, "format-native")
+            job = json.loads(Path(args["manifest_path"]).read_text())
+            work = Path(job["work_dir"])
+            document(Path(job["output_path"]), b"chain", full=float(size))
+            for op in job["operations"]:
+                if op["full_size_pt"] == "match_context":
+                    (work / f"{op['index']}-target.json").write_text(json.dumps({
+                        "full_size_pt": 10.5, "paragraph": 2, "basis": "actual body characters"
+                    }), encoding="utf-8")
+                (work / f"{op['index']}-saved.mml").write_text(self.chain_mathml(op["chain"]), encoding="utf-8")
+            return {"ok": True}
+        return run
+
+    def write_chain_plan(self, chain, size=10.5):
+        plan = {"schema_version": 1, "source_sha256": self.src.digest,
+                "operations": [{"target": self.selector(self.src.objects[0]), "chain": chain,
+                                "full_size_pt": size}]}
+        self.plan.write_text(json.dumps(plan), encoding="utf-8")
+
+    def test_native_chain_writes_relation_aligned_pile_and_preserves_rest(self):
+        chain = ["x=1+2+3", "=3+3", "=6"]
+        self.write_chain_plan(chain)
+        report = local.native_chain_equations(self.source, self.output, self.plan, bridge=self.fake_chain_bridge())
+        self.assertEqual(report["evidence"][0]["chain"], chain)
+        self.assertEqual(report["evidence"][0]["mathml_rows"], chain)
+        self.assertEqual(report["evidence"][0]["native_alignment"], "relation")
+        self.assertTrue(report["validation"]["outside_target_xml_preserved"])
+        saved = local.Package(self.output)
+        self.assertEqual(saved.objects[1]["native_sha256"], self.src.objects[1]["native_sha256"])
+        self.assertEqual(saved.objects[0]["object_id"], "identity1")
+        ET.fromstring(saved.data[local.MAIN])
+
+    def test_native_chain_rejects_unsupported_structure_before_office(self):
+        self.write_chain_plan(["x=\\frac{1}{2}"])
+        with self.assertRaisesRegex(ValueError, "support characters|relation"):
+            local.native_chain_equations(self.source, self.output, self.plan,
+                                         bridge=lambda *args: self.fail("unsupported chain launched Office"))
+        self.assertFalse(self.output.exists())
+
+    def test_native_chain_empty_or_duplicate_plan_is_refused_before_office(self):
+        empty = {"schema_version": 1, "source_sha256": self.src.digest, "operations": []}
+        self.plan.write_text(json.dumps(empty), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "nonempty"):
+            local.native_chain_equations(self.source, self.output, self.plan,
+                                         bridge=lambda *args: self.fail("empty plan launched Office"))
+        op = {"target": self.selector(self.src.objects[0]), "chain": ["x=1", "=2"], "full_size_pt": 10.5}
+        plan = {"schema_version": 1, "source_sha256": self.src.digest, "operations": [op, op]}
+        self.plan.write_text(json.dumps(plan), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            local.native_chain_equations(self.source, self.output, self.plan,
+                                         bridge=lambda *args: self.fail("duplicate plan launched Office"))
+        self.assertFalse(self.output.exists())
+
+    def test_native_chain_context_size_and_matrix_readback_are_refused(self):
+        self.write_chain_plan(["x=1", "=2"], "match_context")
+        result = local.native_chain_equations(self.source, self.output, self.plan, bridge=self.fake_chain_bridge())
+        self.assertEqual(result["evidence"][0]["saved_full_size_pt"], 10.5)
+        matrix = '<math xmlns="http://www.w3.org/1998/Math/MathML"><mtable><mtr><mtd><mi>x</mi></mtd><mtd><mn>1</mn></mtd></mtr></mtable></math>'
+        def run(action, args):
+            job = json.loads(Path(args["manifest_path"]).read_text())
+            work = Path(job["work_dir"])
+            document(Path(job["output_path"]), b"chain", full=10.5)
+            for op in job["operations"]:
+                (work / f"{op['index']}-target.json").write_text(json.dumps({"full_size_pt": 10.5}), encoding="utf-8")
+                (work / f"{op['index']}-saved.mml").write_text(matrix, encoding="utf-8")
+            return {"ok": True}
+        self.write_chain_plan(["x=1", "=2"])
+        matrix_output = self.folder / "matrix-result.docx"
+        with self.assertRaisesRegex(ValueError, "one inline cell"):
+            local.native_chain_equations(self.source, matrix_output, self.plan, bridge=run)
+        self.assertFalse(matrix_output.exists())
 
     def test_native_preferences_distinguish_full_other_settings_and_extensions(self):
         for size in (8, 10.5, 12, 127):
