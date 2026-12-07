@@ -41,17 +41,17 @@ Native failures include `stage`, `sdk_path` and `legacy_vba_format_attempted: fa
 
 Call `format_mathtype_equations(input_path, output_path, manifest_path, overwrite=false)`. Each operation contains exactly `target` and `full_size_pt` (finite numeric pt, 1–127, or `"match_context"`). Output must differ from the source; an existing output requires explicit overwrite authorization.
 
-The worker discovers the installed MathType SDK/template, compiles its own helper for the SDK's x86/x64 architecture with the installed .NET Framework compiler, and opens a private hidden Word carrier. It reads the source preferences, changes only Full, transforms MTEF to MTEF without setting a translator, and writes the result to a verified empty native MathType object. Writing into an existing nonempty object is prohibited because native setters can append content while returning success.
+The worker discovers the installed MathType SDK/template, compiles its own helper for the SDK's x86/x64 architecture with the installed .NET Framework compiler, and opens a private hidden Word carrier. It reads the MTEF 5 preference preamble directly, changes only the first EQN_PREFS size dimension (Full), transforms MTEF to MTEF with existing embedded preferences and without setting a translator, and writes the result to a verified empty native MathType object. Writing into an existing nonempty object is prohibited because native setters can append content while returning success.
 
-After saving and reopening the carrier, it reads internal Full and MathML. Publication requires:
+After saving and reopening the carrier, it reads MathML through the OLE data interface. Python independently reads Full and the other preference records from the saved DOCX embeddings, rather than trusting the requested size or the worker's in-memory result. Publication requires:
 
 - The readback equals the requested pt and all other saved preferences, including font roles and script ratios, remain unchanged.
 - The before/saved MathML trees agree after ignoring size/presentation metadata and annotations. Token order, subscripts/superscripts, fractions, matrix rows/cells and mathvariant remain significant. A same-text structural change or duplicated expression fails.
 - Final-package MTEF matches that verified saved carrier, unselected parts remain byte-identical, and XML outside selected objects/baselines is unchanged.
 
-The response includes per-equation `target_full_size_pt`, `saved_full_size_pt`, `mathml_tree_equal`, `other_preferences_preserved`, saved native hashes and changed package parts. Setting Word font size or scaling an OLE object is not equivalent to setting Full. A scale readback of zero is not proof of 100% scaling.
+The response includes `preferences_readback: saved_mtef`, `clipboard_used: false` for this formatting route, and per-equation `target_full_size_pt`, `saved_full_size_pt`, `mathml_tree_equal`, `other_preferences_preserved`, saved native hashes and changed package parts. Setting Word font size or scaling an OLE object is not equivalent to setting Full. A scale readback of zero is not proof of 100% scaling.
 
-Formatting uses the system clipboard for preference readback, replaces its contents, and shares the Office bridge lock. Do not run it with another Office job. It does not change global defaults, paragraph styles, exact line spacing or row heights. Inspect the output for clipping/collisions and coordinate any needed layout change with the document workflow.
+Internal-size formatting no longer copies equations or uses the system clipboard for preference readback. The source and saved preference records are checked directly, including font/encoding definitions, other size dimensions, spacing, style roles and prefix extension records. Unknown or malformed preference preambles stop the operation before Office starts; there is no automatic clipboard fallback. It still shares the Office bridge lock. Do not run it with another Office job. It does not change global defaults, paragraph styles, exact line spacing or row heights. Inspect the output for clipping/collisions and coordinate any needed layout change with the document workflow.
 
 ## Local replacement from a donor
 
@@ -90,3 +90,9 @@ python scripts/mathtype_local.py replace --input $sourceDocx --output $outputDoc
 - The output is published atomically after package validation; failure leaves the source and any existing destination intact. No broad empty-paragraph cleanup is performed: intentional blank paragraphs and anchored breaks are preserved.
 - Structure/preservation reports do not prove legibility or mathematical equivalence under arbitrary algebraic rewrites. Inspect a PDF/page render, especially for long fractions, matrices and exact line-height documents. Use the document workflow's existing renders when available.
 - Do not publish private manuscripts, exported comments, vendor DLL/WLL/template files or historical logs as fixtures. The repository's local integration uses synthetic text and installed commercial components.
+
+## Clipboard boundary
+
+The Word internal-size route above is implemented without clipboard writes; it does not save/restore the clipboard, so it cannot restore stale data over a newer user copy. This does not claim clipboard isolation for every MathType command: the inherited PowerPoint transfer still calls Word Copy / PowerPoint PasteSpecial and can replace the system clipboard. Warn the user before that route.
+
+The native preference preamble is decoded according to the [MTEF 5 specification](https://rtf2latex2e.sourceforge.net/MTEF5.html#EQN_PREFS_record). Supported preambles contain encoding, font, font-style and length-delimited extension definitions before EQN_PREFS. Unrecognized records are refused. The SDK's `MTGetPrefsFromFile` is not a substitute: in local tests it returned default settings for raw MTEF and even invalid input, so a successful return did not establish source-specific readback.

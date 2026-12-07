@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -45,7 +46,19 @@ def compound(payload: bytes) -> bytes:
     return header + fat + directory + native.ljust(512, b"\0") + mini_fat
 
 
-def document(path: Path, token=b"original", prefix="w", shared=False):
+def pref_payload(token=b"", full=12, script=58):
+    # Independent test writer for the documented nibble dimension encoding.
+    digits = "0123456789.-"
+    nibbles = []
+    for unit, value in [(2, full), (4, script)]:
+        nibbles += [unit] + [digits.index(c) for c in str(value)] + [15]
+    if len(nibbles) % 2:
+        nibbles.append(0)
+    sizes = bytes((a << 4) | b for a, b in zip(nibbles[::2], nibbles[1::2]))
+    return b"\x01\x00\x07\x08DSMT7\0\0\x12\0\x02" + sizes + b"\0\0\x0a\x01\0" + token
+
+
+def document(path: Path, token=b"original", prefix="w", shared=False, full=12, script=58):
     p = prefix
     def obj(i, word):
         return (f'<{p}:r><{p}:rPr><{p}:i/><{p}:position {p}:val="-{i * 10}"/></{p}:rPr>'
@@ -79,7 +92,7 @@ def document(path: Path, token=b"original", prefix="w", shared=False):
         z.writestr("word/comments.xml", f'<w:comments xmlns:w="{local.W}"><w:comment w:id="7"><w:p><w:r><w:t>Keep this comment</w:t></w:r></w:p></w:comment></w:comments>')
         z.writestr("docProps/core.xml", b"<metadata>synthetic</metadata>")
         for i in (1, 2):
-            z.writestr(f"word/embeddings/object{i}.bin", compound(token + bytes([i])))
+            z.writestr(f"word/embeddings/object{i}.bin", compound(pref_payload(token + bytes([i]), full, script)))
             z.writestr(f"word/media/preview{i}.wmf", token + b"preview" + bytes([i]))
 
 
@@ -111,7 +124,7 @@ class LocalEquationTests(unittest.TestCase):
         report = local.inspect_document(self.source)
         self.assertEqual(len(report["equations"]), 2)
         self.assertEqual(report["source_sha256"], self.src.digest)
-        self.assertEqual(report["equations"][0]["native_sha256"], local.sha(b"\x05original\x01" + bytes(6)))
+        self.assertEqual(report["equations"][0]["native_sha256"], local.sha(b"\x05" + pref_payload(b"original\x01") + bytes(6)))
 
     def test_local_replacement_preserves_every_other_part_and_mixed_paragraph(self):
         self.write_plan(self.replacement())
@@ -171,7 +184,7 @@ class LocalEquationTests(unittest.TestCase):
             self.assertEqual(action, "format-native")
             job = json.loads(Path(args["manifest_path"]).read_text())
             work = Path(job["work_dir"])
-            document(Path(job["output_path"]), b"formatted")
+            document(Path(job["output_path"]), b"formatted", full=float(size), script=50 if extra else 58)
             ml = '<math xmlns="http://www.w3.org/1998/Math/MathML"><msup><mi>x</mi><mn>2</mn></msup></math>'
             for op in job["operations"]:
                 index = op["index"]
@@ -181,8 +194,6 @@ class LocalEquationTests(unittest.TestCase):
                     }), encoding="utf-8")
                 (work / f"{index}-before.mml").write_text(ml, encoding="utf-8")
                 (work / f"{index}-saved.mml").write_text(changed_math or ml, encoding="utf-8")
-                (work / f"{index}-before.prefs").write_text("[Sizes]\nFull=12 pt\nScript=58 %\n", encoding="utf-8")
-                (work / f"{index}-saved.prefs").write_text(f"[Sizes]\nFull={size} pt\nScript=58 %\n" + extra, encoding="utf-8")
             return {"ok": True}
         return run
 
@@ -191,6 +202,8 @@ class LocalEquationTests(unittest.TestCase):
         report = local.format_equations(self.source, self.output, self.plan, bridge=self.fake_bridge())
         self.assertEqual(report["evidence"][0]["saved_full_size_pt"], 10.5)
         self.assertTrue(report["evidence"][0]["mathml_tree_equal"])
+        self.assertEqual(report["evidence"][0]["preferences_readback"], "saved_mtef")
+        self.assertFalse(report["evidence"][0]["clipboard_used"])
         self.assertEqual(local.Package(self.output).objects[1]["native_sha256"], self.src.objects[1]["native_sha256"])
 
     def test_append_and_same_text_different_structure_fail_transaction(self):
@@ -222,6 +235,72 @@ class LocalEquationTests(unittest.TestCase):
         self.write_plan({"target": self.selector(self.src.objects[0]), "full_size_pt": 10.5})
         result = local.format_equations(self.source, self.output, self.plan, bridge=lambda *args: {"ok": False, "error": "SDK unavailable"})
         self.assertEqual(result["error"], "SDK unavailable")
+        self.assertFalse(self.output.exists())
+
+    def test_native_preferences_distinguish_full_other_settings_and_extensions(self):
+        for size in (8, 10.5, 12, 127):
+            data = b"\x05" + pref_payload(full=size)
+            full, other = local.native_preferences(data)
+            self.assertEqual(full, size)
+            self.assertEqual(other, local.native_preferences(b"\x05" + pref_payload(full=12))[1])
+            self.assertNotEqual(other, local.native_preferences(b"\x05" + pref_payload(full=size, script=50))[1])
+        data = b"\x05" + pref_payload()
+        offset = data.index(b"\x12\0\x02")
+        extended = data[:offset] + b"\x66\x03abc" + data[offset:]
+        self.assertEqual(local.native_preferences(extended)[0], 12)
+        self.assertNotEqual(local.native_preferences(extended)[1], local.native_preferences(data)[1])
+
+    def test_native_worker_patches_only_full_without_loading_sdk(self):
+        compiler = Path("C:/Windows/Microsoft.NET/Framework/v4.0.30319/csc.exe")
+        if not compiler.exists():
+            self.skipTest("Windows .NET Framework compiler unavailable")
+        helper = self.folder / "Patch.cs"
+        helper.write_text('''using System; using System.IO; using System.Reflection;
+class Patch {
+static void Main(string[] a) {
+var method=typeof(MathTypeNativeWorker).GetMethod("ChangeFull",BindingFlags.Static|BindingFlags.NonPublic);
+File.WriteAllBytes(a[1],(byte[])method.Invoke(null,new object[]{File.ReadAllBytes(a[0]),10.5}));
+}}''', encoding="utf-8")
+        exe = self.folder / "Patch.exe"
+        compile_result = subprocess.run([str(compiler), "/nologo", "/platform:x86", "/main:Patch",
+            "/out:" + str(exe), "/r:Microsoft.CSharp.dll", "/r:System.Core.dll", "/r:System.Xml.Linq.dll",
+            "/r:System.Web.Extensions.dll", str(ROOT / "scripts/MathTypeNativeWorker.cs"), str(helper)],
+            capture_output=True)
+        self.assertEqual(compile_result.returncode, 0, compile_result.stdout)
+        for size in (8, 12, 127):
+            data = b"\x05" + pref_payload(b"preserve equation body", full=size, script=42)
+            offset = data.index(b"\x12\0\x02")
+            data = data[:offset] + b"\x66\x03abc" + data[offset:]
+            src, dst = self.folder / "input.bin", self.folder / "output.bin"
+            src.write_bytes(data)
+            subprocess.run([str(exe), str(src), str(dst)], check=True, capture_output=True)
+            patched = dst.read_bytes()
+            full, other = local.native_preferences(patched)
+            self.assertEqual(full, 10.5)
+            self.assertEqual(other, local.native_preferences(data)[1])
+            self.assertEqual(patched[:offset], data[:offset])
+            self.assertTrue(patched.endswith(b"preserve equation body"))
+
+    def test_unknown_and_truncated_preferences_are_refused_before_office(self):
+        data = b"\x05" + pref_payload()
+        end = data.index(b"\x0a\x01\0")
+        for i in range(end):
+            with self.subTest(length=i), self.assertRaises((ValueError, IndexError)):
+                local.native_preferences(data[:i])
+        offset = data.index(b"\x12\0\x02")
+        for broken in (data[:offset] + b"\x63", data[:offset] + b"\x66\xff\xff\xff"):
+            with self.assertRaises(ValueError):
+                local.native_preferences(broken)
+        document(self.source)
+        p = local.Package(self.source)
+        with zipfile.ZipFile(self.source, "w") as z:
+            for name, value in p.data.items():
+                z.writestr(name, compound(b"bad") if name.endswith("object1.bin") else value)
+        self.src = local.Package(self.source)
+        self.write_plan({"target": self.selector(self.src.objects[0]), "full_size_pt": 10.5})
+        with self.assertRaises(ValueError):
+            local.format_equations(self.source, self.output, self.plan,
+                                   bridge=lambda *args: self.fail("Malformed MTEF launched Office"))
         self.assertFalse(self.output.exists())
 
     def test_malformed_cfb_cycles_and_truncation_fail(self):

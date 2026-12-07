@@ -378,7 +378,7 @@ for _name, _description, _properties, _required, _read_only in (
      "Plan full_size_pt accepts numeric pt or match_context for nearby actual body characters, including direct formatting. "
      "The local edit plan requires source/target fingerprints and explicit full_size_pt per operation. Reopen and read "
      "back Full size, compare MathML trees and preserve other preferences; publish only selected OLE/preview/geometry/"
-     "baseline changes. Main-document inline objects only; clipboard is replaced. Never edits global defaults.",
+     "baseline changes. Main-document inline objects only; reads saved native preferences without clipboard writes. Never edits global defaults.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("replace_mathtype_equations",

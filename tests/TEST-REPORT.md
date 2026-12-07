@@ -404,3 +404,18 @@ Executor timing, token usage, and tool-call counts were not captured during exec
 - The bridge briefly uses the Windows clipboard to transfer the converted OLE object, but does not show or activate Word, PowerPoint, or MathType windows and does not synthesize mouse or keyboard input.
 - The live test waits up to five seconds for test-created Office processes to exit and fails if Word remains running.
 - The bridge preserves the source, saves through a sibling temporary Office file, and refuses to replace an existing output without `-Overwrite`.
+
+
+## 2026-12-07: Word Full-size formatting without clipboard writes
+
+The old worker copied each selected equation before calling `MTGetPrefsFromClipboard`, including saved readback. It now changes the first MTEF 5 EQN_PREFS size dimension directly, preserves the remaining records, and asks the installed SDK to transform using embedded preferences. Python independently decodes source and saved embedding preferences; MathML structure and local-package preservation gates remain mandatory. Unknown/truncated preambles fail before Office starts. No clipboard backup/restore or clipboard fallback is used.
+
+Live synthetic tests on Word 16.0 / MathType 7.8.2.441 x86 passed: four selected objects set to 10, 10.5, 11 and 12 pt; repeated formatting; actual-body-size matching (10.5 pt); native numbering/reference validation; comment/soft-break/mixed-paragraph preservation; and donor replacement. Clipboard sequence monitoring at approximately 5 ms intervals observed zero changes in the initial, repeated and match-context formatting jobs (408, 398 and 398 samples respectively). The complete local integration restored its pre-test Word process baseline. These observations do not establish behavior on untested MathType versions or prove every inherited MathType macro avoids the clipboard.
+
+Offline regression covers malformed/truncated preambles, length-delimited extension records, independent C# patch/Python readback across variable-length sizes, saved wrong-size/changed-script rejection, and changed-math rejection.
+
+An investigated `MTGetPrefsFromFile` alternative returned the same default 12 pt settings even for invalid input; it was rejected. PowerPoint's inherited Copy/PasteSpecial object transfer still uses the system clipboard; README and workflow instructions explicitly disclose this remaining scope.
+
+Private live evidence: `mathtype-for-word-workspace/clipboard-free-integration/report.json` (synthetic artifacts, not included in release archives).
+
+Final regression: `python -m unittest discover -s tests -p "test_*.py" -q` completed 128 tests: 122 passed, 6 opt-in/environment tests skipped. All 17 local-equation unit tests passed, including the SDK-free compiled C# patch/Python readback check.

@@ -5,9 +5,11 @@ The folder must be new. It retains source/output documents and a JSON report for
 """
 from __future__ import annotations
 import argparse
+import ctypes
 import json
 import subprocess
 import sys
+import threading
 import time
 import zipfile
 from pathlib import Path
@@ -20,6 +22,35 @@ import mcp_server
 
 def selector(row):
     return {k: row[k] for k in ("part", "index", "native_sha256")}
+
+
+def format_without_clipboard(*args):
+    """Observe the clipboard sequence, without reading or changing user clipboard data.
+
+    Run in an otherwise idle clipboard session: unrelated user/application writes also
+    change this sequence and make this check fail. This measures the whole native job.
+    """
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.GetClipboardSequenceNumber.restype = ctypes.c_uint
+    samples = [user.GetClipboardSequenceNumber()]
+    stop = threading.Event()
+
+    def sample():
+        while not stop.wait(0.005):
+            samples.append(user.GetClipboardSequenceNumber())
+
+    thread = threading.Thread(target=sample)
+    thread.start()
+    try:
+        result = local.format_equations(*args)
+    finally:
+        stop.set()
+        thread.join()
+        samples.append(user.GetClipboardSequenceNumber())
+    changes = sum(a != b for a, b in zip(samples, samples[1:]))
+    assert changes == 0, "Clipboard changed during formatting (check unrelated clipboard writers)."
+    result["clipboard_observation"] = {"samples": len(samples), "sequence_changes": changes}
+    return result
 
 
 def main():
@@ -103,7 +134,7 @@ def main():
         for row, size in zip(original.objects[:4], (10, 10.5, 11, 12))]}
     plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
     output = folder / "formatted.docx"
-    result = local.format_equations(source, output, plan_path)
+    result = format_without_clipboard(source, output, plan_path)
     if not result.get("ok"):
         raise RuntimeError(result)
     saved = local.Package(output)
@@ -121,9 +152,16 @@ def main():
     plan_path = folder / "repeat-plan.json"
     plan_path.write_text(json.dumps(plan, indent=2), encoding="utf-8")
     repeated = folder / "repeated.docx"
-    repeat = local.format_equations(output, repeated, plan_path)
+    repeat = format_without_clipboard(output, repeated, plan_path)
     if not repeat.get("ok"):
         raise RuntimeError(repeat)
+    context_plan = {"schema_version": 1, "source_sha256": saved.digest, "operations": [
+        {"target": selector(saved.objects[0]), "full_size_pt": "match_context"}]}
+    context_path = folder / "context-plan.json"
+    context_path.write_text(json.dumps(context_plan), encoding="utf-8")
+    context = format_without_clipboard(output, folder / "context.docx", context_path)
+    assert context.get("ok"), context
+    assert context["evidence"][0]["body_size_source"]
     # Graft a real, taller fraction into the first mixed paragraph; retain the old native number and reference.
     plan = {"schema_version": 1, "source_sha256": original.digest, "donor_sha256": saved.digest,
             "operations": [{"target": selector(original.objects[0]), "donor": selector(saved.objects[2])}]}
@@ -136,7 +174,7 @@ def main():
         if time.monotonic() >= deadline:
             raise RuntimeError("Office process baseline was not restored.")
         time.sleep(0.1)
-    report = {"ok": True, "format": result, "validation": validation, "repeat": repeat, "replacement": replacement,
+    report = {"ok": True, "format": result, "validation": validation, "repeat": repeat, "context": context, "replacement": replacement,
               "environment": "Local installed Word/MathType; synthetic documents only"}
     (folder / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=True), encoding="utf-8")
     print(json.dumps({"ok": True, "report": str(folder / "report.json")}))

@@ -21,7 +21,6 @@ public static class MathTypeNativeWorker {
     [DllImport(Dll)] static extern int MTAPIDisconnect();
     [DllImport(Dll)] static extern int MTCloseOleObject(int save, [MarshalAs(UnmanagedType.IDispatch)] object eq);
     [DllImport(Dll)] static extern int MTSetEqnFromLangBytes([MarshalAs(UnmanagedType.IDispatch)] object eq, short lang, byte[] bytes, int length);
-    [DllImport(Dll, CharSet=CharSet.Ansi)] static extern int MTGetPrefsFromClipboard(StringBuilder prefs, short length);
     [DllImport(Dll)] static extern int MTXFormReset();
     [DllImport(Dll, CharSet=CharSet.Ansi)] static extern int MTXFormSetPrefs(short kind, string prefs);
     [DllImport(Dll, CharSet=CharSet.Ansi)] static extern int MTXFormEqn(short src, short srcFmt, byte[] bytes, int length,
@@ -66,27 +65,71 @@ public static class MathTypeNativeWorker {
                 } finally { GlobalUnlock(medium.unionmember); }
             } finally { ReleaseStgMedium(ref medium); }
         }
-        throw new InvalidOperationException("MathType exposes no MathML clipboard format.");
+        throw new InvalidOperationException("MathType exposes no MathML object data format.");
     }
-    static string Prefs(dynamic word, dynamic shape) {
-        shape.Select();
-        word.Selection.Copy();
-        int length = -1;
-        for (int retry=0; retry<6 && length<1; retry++) {
-            System.Threading.Thread.Sleep(120 * (retry+1));
-            length = MTGetPrefsFromClipboard(null, 0);
+    // MTEF 5 stores the Full size in the first EQN_PREFS dimension. Work on a copy;
+    // leave every other nibble and all following records untouched. Never use the clipboard.
+    static byte[] ChangeFull(byte[] input, double size) {
+        int pos = 5;
+        Func<int> read = () => {
+            if (pos >= input.Length) throw new InvalidDataException("Truncated MTEF preferences.");
+            return input[pos++];
+        };
+        Func<int> number = () => {
+            int n = read(); return n == 255 ? read() | (read() << 8) : n;
+        };
+        Action text = () => { while (read() != 0) {} };
+        if (input.Length < 7 || input[0] != 5) throw new InvalidDataException("Expected MTEF 5.");
+        text();
+        if ((read() & ~1) != 0) throw new InvalidDataException("Unsupported MTEF header options.");
+        while (true) {
+            int tag = read();
+            if (tag == 19) text();
+            else if (tag == 17) { number(); text(); }
+            else if (tag == 8) { number(); read(); }
+            else if (tag == 18) break;
+            else if (tag >= 100) {
+                int length = number();
+                if (length > input.Length-pos) throw new InvalidDataException("Truncated future MTEF record.");
+                pos += length;
+            }
+            else throw new InvalidDataException("Unsupported MTEF preference preamble: " + tag);
         }
-        if (length < 1 || length > short.MaxValue) throw new InvalidOperationException("Cannot read embedded preferences: " + length);
-        var result = new StringBuilder(length);
-        Check(MTGetPrefsFromClipboard(result, (short)length), "read preferences");
-        return result.ToString();
+        if (read() != 0) throw new InvalidDataException("Unsupported EQN_PREFS options.");
+        int count = read(), start = pos, nibble = 0, firstEnd = 0;
+        if (count == 0) throw new InvalidDataException("Missing Full size.");
+        var old = new List<int>();
+        Func<int> take = () => {
+            if (start + nibble/2 >= input.Length) throw new InvalidDataException("Truncated dimension array.");
+            int n = (input[start+nibble/2] >> (nibble%2 == 0 ? 4 : 0)) & 15;
+            nibble++; old.Add(n); return n;
+        };
+        for (int i=0; i<count; i++) {
+            if (take() > 4) throw new InvalidDataException("Invalid dimension unit.");
+            int digits = 0, n;
+            while ((n=take()) != 15) {
+                if (n > 11 || ++digits > 64) throw new InvalidDataException("Invalid dimension value.");
+            }
+            if (digits == 0) throw new InvalidDataException("Empty dimension value.");
+            if (i == 0) firstEnd = nibble;
+        }
+        int end = start + (nibble+1)/2;
+        var changed = new List<int> {2}; // points
+        foreach (char c in size.ToString("0.###", CultureInfo.InvariantCulture)) changed.Add(c == '.' ? 10 : c-'0');
+        changed.Add(15);
+        changed.AddRange(old.Skip(firstEnd));
+        if (changed.Count%2 != 0) changed.Add(0);
+        var result = new List<byte>(input.Take(start));
+        for (int i=0; i<changed.Count; i+=2) result.Add((byte)((changed[i]<<4)|changed[i+1]));
+        result.AddRange(input.Skip(end));
+        return result.ToArray();
     }
-    static byte[] Transform(byte[] input, string prefs) {
+    static byte[] Transform(byte[] input) {
         // Never set a translator for MTEF -> MTEF; some MT6 builds crash on a null translator.
         // Use a bounded growing output buffer, rather than the historical fixed 30 KB buffer.
         for (int capacity=Math.Max(65536, input.Length*2); capacity<=16*1024*1024; capacity*=2) {
             Check(MTXFormReset(), "reset transform");
-            Check(MTXFormSetPrefs(3, prefs), "set equation preferences");
+            Check(MTXFormSetPrefs(1, ""), "preserve embedded equation preferences");
             IntPtr memory = Marshal.AllocHGlobal(capacity);
             try {
                 Dims dims = new Dims();
@@ -118,21 +161,6 @@ public static class MathTypeNativeWorker {
         object obj = shape.OLEFormat.Object;
         try { return MathML(obj); }
         finally { Check(MTCloseOleObject(1, obj), "close equation"); }
-    }
-    static string ChangeFull(string prefs, double size) {
-        string current = "";
-        int count = 0;
-        string[] lines = prefs.Replace("\r\n", "\n").Split('\n');
-        for (int i=0; i<lines.Length; i++) {
-            string line = lines[i].Trim();
-            if (line.StartsWith("[") && line.EndsWith("]")) current = line;
-            if (current == "[Sizes]" && System.Text.RegularExpressions.Regex.IsMatch(line, @"^Full\s*=")) {
-                lines[i] = "Full=" + size.ToString("0.###", CultureInfo.InvariantCulture) + " pt";
-                count++;
-            }
-        }
-        if (count != 1) throw new InvalidOperationException("Expected exactly one internal Full preference.");
-        return string.Join("\r\n", lines);
     }
     static void Write(string folder, int index, string suffix, string value) {
         File.WriteAllText(Path.Combine(folder, index + "-" + suffix), value, Utf8);
@@ -199,7 +227,7 @@ public static class MathTypeNativeWorker {
                 throw new InvalidOperationException("Cannot load the installed MathType SDK: " + Marshal.GetLastWin32Error());
             stage = "check-sdk-exports";
             foreach (string entry in new [] {"MTAPIConnect", "MTAPIDisconnect", "MTCloseOleObject", "MTSetEqnFromLangBytes",
-                     "MTGetPrefsFromClipboard", "MTXFormReset", "MTXFormSetPrefs", "MTXFormEqn", "MTXFormGetStatus"})
+                     "MTXFormReset", "MTXFormSetPrefs", "MTXFormEqn", "MTXFormGetStatus"})
                 if (GetProcAddress(module, entry) == IntPtr.Zero) throw new MissingMethodException("Installed SDK lacks " + entry);
             stage = "connect-sdk";
             Check(MTAPIConnect(0, 15), "connect MathType SDK");
@@ -252,9 +280,7 @@ public static class MathTypeNativeWorker {
                 Console.Error.WriteLine("[INFO] Reading equation #" + index);
                 dynamic shape = Shape(doc, index);
                 Write(folder, index, "before.mml", ReadMathML(shape));
-                string prefs = Prefs(word, shape);
-                Write(folder, index, "before.prefs", prefs);
-                byte[] formatted = Transform(File.ReadAllBytes((string)op["mtef_path"]), ChangeFull(prefs, size));
+                byte[] formatted = Transform(ChangeFull(File.ReadAllBytes((string)op["mtef_path"]), size));
                 Console.Error.WriteLine("[INFO] Transformed native data for equation #" + index);
                 int end = (int)shape.Range.End;
                 int originalShapeCount = (int)doc.InlineShapes.Count;
@@ -289,7 +315,6 @@ public static class MathTypeNativeWorker {
                 int index = Convert.ToInt32(op["index"]);
                 dynamic shape = Shape(doc, index);
                 Write(folder, index, "saved.mml", ReadMathML(shape));
-                Write(folder, index, "saved.prefs", Prefs(word, shape));
             }
             Console.WriteLine("{\"ok\":true,\"action\":\"format-native\"}");
             return 0;

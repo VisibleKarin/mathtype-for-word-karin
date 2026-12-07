@@ -140,6 +140,100 @@ def mtef(data: bytes) -> bytes:
     return native[28:]
 
 
+def native_preferences(data: bytes):
+    """Read the MTEF 5 preference preamble, without Office or clipboard access.
+
+    Refuse unknown preambles instead of searching for a byte that could be equation
+    content. Return Full in points and a strict signature of every other preference.
+    See the MTEF 5 EQN_PREFS and dimension-array specification.
+    """
+    pos = 5
+
+    def byte():
+        nonlocal pos
+        if pos >= len(data):
+            raise ValueError("Truncated MTEF preferences.")
+        value = data[pos]
+        pos += 1
+        return value
+
+    def number():
+        value = byte()
+        return byte() | (byte() << 8) if value == 255 else value
+
+    def text():
+        start = pos
+        while byte():
+            pass
+        return data[start:pos - 1]
+
+    if len(data) < 7 or data[0] != 5:
+        raise ValueError("Expected MTEF 5 preferences.")
+    text()
+    if byte() & ~1:
+        raise ValueError("Unsupported MTEF header options.")
+    definitions = []
+    while True:
+        tag = byte()
+        if tag == 19:
+            definitions.append((tag, text()))
+        elif tag == 17:
+            definitions.append((tag, number(), text()))
+        elif tag == 8:
+            definitions.append((tag, number(), byte()))
+        elif tag == 18:
+            break
+        elif tag >= 100:
+            length = number()
+            if pos + length > len(data):
+                raise ValueError("Truncated future MTEF record.")
+            # Retain future/annotation data verbatim; it must survive formatting.
+            definitions.append((tag, data[pos:pos + length]))
+            pos += length
+        else:
+            raise ValueError(f"Unsupported MTEF preference preamble: {tag}")
+    if byte() != 0:
+        raise ValueError("Unsupported EQN_PREFS options.")
+
+    def dimensions():
+        nonlocal pos
+        count, nibble = byte(), 0
+
+        def take():
+            nonlocal nibble
+            if pos + nibble // 2 >= len(data):
+                raise ValueError("Truncated MTEF dimension array.")
+            value = (data[pos + nibble // 2] >> (4 if nibble % 2 == 0 else 0)) & 15
+            nibble += 1
+            return value
+
+        values = []
+        for _ in range(count):
+            unit, digits = take(), []
+            if unit > 4:
+                raise ValueError("Invalid MTEF dimension unit.")
+            while (n := take()) != 15:
+                if n > 11 or len(digits) >= 64:
+                    raise ValueError("Invalid MTEF dimension value.")
+                digits.append("0123456789.-"[n])
+            value = float("".join(digits))
+            if not math.isfinite(value):
+                raise ValueError("Non-finite MTEF dimension.")
+            values.append((unit, value))
+        pos += (nibble + 1) // 2
+        return values
+
+    sizes, spacing = dimensions(), dimensions()
+    styles = []
+    for _ in range(byte()):
+        font = number()
+        styles.append((font, byte() if font else None))
+    if not sizes or sizes[0][0] == 4:
+        raise ValueError("Missing or relative internal Full size.")
+    full = sizes[0][1] * (72, 72 / 2.54, 1, 12)[sizes[0][0]]
+    return full, (tuple(definitions), tuple(sizes[1:]), tuple(spacing), tuple(styles))
+
+
 def math_tree(value: str):
     """Compare structure, tokens, roles and matrix shape; ignore only size/presentation metadata.
 
@@ -476,18 +570,6 @@ def replace_equations(input_path, output_path, manifest_path, donor_path, overwr
     return _publish(source, output_path, pairs, overwrite)
 
 
-def preferences(value):
-    section, result = "", {}
-    for line in value.splitlines():
-        line = line.strip()
-        if line.startswith("[") and line.endswith("]"):
-            section = line[1:-1]
-        elif "=" in line and not line.startswith(";"):
-            key, val = line.split("=", 1)
-            result[section, key.strip()] = val.strip()
-    return result
-
-
 def format_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
     source = Package(input_path)
     _output_path(source, output_path, overwrite)
@@ -502,6 +584,7 @@ def format_equations(input_path, output_path, manifest_path, overwrite=False, br
         target = source.target(op["target"])
         if target["part"] != MAIN:
             raise ValueError("Internal-size formatting currently supports main-document inline equations only.")
+        native_preferences(mtef(source.data[target["embedding"]]))
         jobs.append((target, size))
     # A private, short-lived carrier prevents InsertFile/Word SaveAs from importing styles or renumbering the source.
     with tempfile.TemporaryDirectory(prefix="mathtype-local-") as folder:
@@ -535,16 +618,14 @@ def format_equations(input_path, output_path, manifest_path, overwrite=False, br
             saved = (work / f"{index}-saved.mml").read_text(encoding="utf-8-sig")
             if math_tree(before) != math_tree(saved):
                 raise ValueError(f"Equation #{index} changed mathematical structure (possible appended content).")
-            old_prefs = preferences((work / f"{index}-before.prefs").read_text(encoding="utf-8-sig"))
-            new_prefs = preferences((work / f"{index}-saved.prefs").read_text(encoding="utf-8-sig"))
-            actual = new_prefs.pop(("Sizes", "Full"), "")
-            old_prefs.pop(("Sizes", "Full"), None)
-            match = re.fullmatch(r"\s*([0-9.]+)\s*pt\s*", actual)
-            if not match or abs(float(match[1]) - size) > 0.001 or old_prefs != new_prefs:
-                raise ValueError(f"Equation #{index} failed internal Full-size/style readback.")
             replacement = next(r for r in donor.objects if r["part"] == MAIN and r["index"] == index)
+            _, old_prefs = native_preferences(mtef(source.data[target["embedding"]]))
+            actual, new_prefs = native_preferences(mtef(donor.data[replacement["embedding"]]))
+            if abs(actual - size) > 0.001 or old_prefs != new_prefs:
+                raise ValueError(f"Equation #{index} failed internal Full-size/style readback.")
             pairs.append((target, donor, replacement))
-            evidence.append({"index": index, "target_full_size_pt": size, "saved_full_size_pt": float(match[1]),
+            evidence.append({"index": index, "target_full_size_pt": size, "saved_full_size_pt": actual,
+                             "preferences_readback": "saved_mtef", "clipboard_used": False,
                              "body_size_source": basis,
                              "mathml_tree_equal": True, "other_preferences_preserved": True,
                              "saved_native_sha256": replacement["native_sha256"]})
