@@ -79,7 +79,7 @@ Rules:
 - `id` values are unique, case-sensitive JSON strings; a reference `target` is the same string.
 - All equation and reference markers are unique across the manifest.
 - A marker occurs exactly once in the DOCX.
-- `tex` is non-empty and contains no newline.
+- `tex` is non-empty and contains no CR/LF; supported environment row breaks use `\\`. The JSON-string restriction does not require flattening a source multi-line displayed equation.
 - `layout` is `inline` or `display`.
 - `numbered: true` is legal only for `display`.
 - A reference target names an existing numbered equation.

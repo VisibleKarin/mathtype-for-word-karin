@@ -28,7 +28,7 @@ For an existing MathType object, prefer local donor replacement or internal-size
 
 ## TeX and export
 
-Use one-line, MathType-compatible TeX that represents the source, with JSON-escaped backslashes. Do not rely on document preambles, packages, custom macros, `\label` or `\ref`. Mathematical accents should remain accent structures, e.g. `\hat{y}` with source-matching base/mark styles, rather than an italic precomposed `ŷ` shortcut.
+Use a CR/LF-free, MathType-compatible TeX string that represents the source, with JSON-escaped backslashes; supported in-environment row breaks use `\\`. This JSON-string rule does not authorize flattening a source multi-line displayed equation onto one line. Do not rely on document preambles, packages, custom macros, `\label` or `\ref`. Native MathType broken lines and relation alignment are outside Toggle TeX's supported TeX surface. An `array` is a two-dimensional template, not a native formula line: its cells may center, and MathType's `=`/`<`/`>` relation alignment operates on native lines rather than array columns. If the source's native line layout cannot be preserved, report the difference or use a reviewed donor rather than substituting a centered array. Mathematical accents should remain accent structures, e.g. `\hat{y}` with source-matching base/mark styles, rather than an italic precomposed `ŷ` shortcut.
 
 For bold accented symbols, this host's Word PDF export retains accents when they are inside the bold command (`\mathbf{\hat{y}}`); some outer-accent forms lose their marks. Choose an equivalent supported form only if both appearance and mathematical structure match the source. Do not change a source symbol to bold in order to use this workaround.
 

@@ -42,7 +42,7 @@ Toggle TeX does not reject TeX it cannot translate. It keeps an unknown command 
 | `\coloneqq` | red text | `:=` |
 | `\phantom{x}`, `\hphantom{x}` | red text | spacing commands such as `\quad` or `\,` |
 | `\boxed{x}`, `\fbox{x}` | red text | none; frame the equation in Word if required |
-| `aligned`, `gathered`, `split` environments | red text | one display equation per line |
+| `aligned`, `gathered`, `split` environments | red text | Native MathType line breaks and relation alignment are not exposed by Toggle TeX. Do not present an `array` as a faithful substitute: `\begin{array}{rcl} x &=& 1+2+3 \\ &=& 3+3 \\ &=& 6 \end{array}` is only a degraded approximation, its right-hand cells may center, and MathType relation alignment does not apply to array columns. Report the limitation, use a reviewed MathType donor, or split into independent equations only when the source itself does so. |
 | `\Longrightarrow`, `\longrightarrow`, `\iff` | diamond | `\Rightarrow`, `\rightarrow` or `\to`, `\Leftrightarrow` |
 | `\lceil x\rceil`, `\lfloor x\rfloor` | diamond | `\left\lceil x\right\rceil`, `\left\lfloor x\right\rfloor` |
 | `\longmapsto`, `\hookrightarrow` | diamond | `\mapsto`, `\rightarrow` |
