@@ -55,6 +55,17 @@ Read [faithful reproduction](references/equation-fidelity.md) and, when choosing
 
 Choose the operation before using the marker renderer. For internal-size changes or replacement of existing objects, follow [local-equation-edits.md](references/local-equation-edits.md). Those paths preserve mixed paragraphs, soft-break explanations, comments, bookmarks and existing native fields; they do not require rebuilding the document or renumbering from 1. General in-place structural edits inside the same OLE identity are not implemented; the restricted native-chain route publishes a new verified carrier OLE grafted over the selected target.
 
+### Composition channel priority
+
+When more than one route could produce the same object, try them in this order and stop at the first one that passes its own check. The order keeps this skill's established behaviour as the default and only reaches for the byte-level writer where the established route cannot deliver.
+
+1. **Established routes first.** Toggle TeX rendering (`render_mathtype_word_document`), donor replacement (`replace_mathtype_equations`) and Word-character reproduction, used exactly as documented above. Nothing below is a precondition for them.
+2. **`replace_mathtype_native_math` only where step 1 fails.** A route fails when Toggle TeX creates no object, creates more than one, or when the saved object does not survive the structural readback — a degraded `array` that lost its column alignment is a failure even though the render reported success. Inspect before deciding: "rendered" is not "correct".
+3. **Placeholder, then native math.** When the expression is inside the native-math surface but no object exists to write into, create the object by the cheapest route available (an intentionally simple Toggle TeX placeholder is enough) and write the bytes over it. The placeholder only has to produce an OLE; its own content is replaced.
+4. **Desktop takeover last.** Drive Word and MathType directly for what no route above encodes: arbitrary multi-row displays, matrices, cases, accents whose payload is still undecoded. Budget 30–60 s per object, verify the result visually, and never dismiss an OLE wait dialog.
+
+Also call `replace_mathtype_native_math` deliberately when the user asks for that route, so the byte-level writer keeps real regression coverage instead of only ever running on already-broken input. Per-construct limits are in [native-math.md](references/native-math.md).
+
 Expressions retained or reproduced as Word characters bypass the MathType marker/render/Full-size steps; do not put them in an OLE conversion manifest. Preserve them with scoped run edits or leave them unchanged.
 
 1. Preserve the input DOCX and choose an explicit output path.

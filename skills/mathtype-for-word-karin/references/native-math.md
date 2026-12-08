@@ -6,6 +6,11 @@ Toggle TeX, so there is no Word document to render, no marker to place and no cl
 
 ## When to use it
 
+This route is a fallback, not the default: the established Toggle TeX / donor routes run
+first, and this one is used only when they cannot deliver the expression (see the channel
+priority in `SKILL.md`). Placeholders created in step 3 are cheap by design — the object only
+has to exist, its content is overwritten.
+
 - A single-row formula inside the covered surface, replacing an existing object that
   `inspect_mathtype_equations` already reported (the plan needs `part`, `index` and
   `native_sha256`).
