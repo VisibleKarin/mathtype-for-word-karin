@@ -119,7 +119,8 @@ def describe(payload: bytes) -> dict:
             "templates": templates,
             "embellishments": sum(1 for entry in info["records"] if entry["name"] == "EMBELL"),
             "matrices": sum(1 for entry in info["records"] if entry["name"] == "MATRIX"),
-            "styles": [entry["selector"] for entry in info["records"] if entry["name"] == "PILE"],
+            "piles": [(entry.get("align_a"), entry.get("align_b")) for entry in info["records"]
+                      if entry["name"] == "PILE"],
             "tex": info["tex"],
             "untranslated": info["untranslated"],
             "replacement_chars": info["replacement_chars"]}

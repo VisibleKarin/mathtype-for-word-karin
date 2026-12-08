@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import mathtype_local as local
 import mtef_beside
+import mtef_multiline
 import mtef_nodes
 from test_local import document
 
@@ -172,6 +173,15 @@ class VerdictTests(unittest.TestCase):
         outcome = mtef_beside.verdict(b"\x01\x02\x03", "x")
         self.assertFalse(outcome["ok"])
         self.assertEqual(outcome["checks"][0]["check"], "mtef_parses")
+
+    def test_a_multi_row_object_is_described_without_being_refused(self):
+        # A PILE carries alignment bytes, not a template selector; reading one must not raise, so a
+        # document that already holds a multi-row equation can still take a beside replacement.
+        body = mtef_multiline.build_multiline_mtef(r"x=1 \\ =2", 10.5)
+        info = mtef_beside.describe(body)
+        self.assertEqual(info["piles"], [(mtef_multiline.ALIGN_RELATION, 1)])
+        outcome = mtef_beside.verdict(body, r"x=1 \\ =2")
+        self.assertTrue(outcome["ok"], outcome)
 
     def test_matching_tex_annotation_passes_without_that_warning(self):
         body = mtef_nodes.build_body(mtef_nodes.add_full_markers(mtef_nodes.parse_tex(r"\frac{x}{y}")))
