@@ -1,0 +1,99 @@
+"""The multi-row writer: row parsing and the PILE it emits."""
+
+import pathlib
+import sys
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "scripts"))
+
+import mtef_multiline
+import mtef_nodes
+import mtef_read
+
+
+class SplitRowsTests(unittest.TestCase):
+    def test_wrapper_is_stripped_and_alignment_markers_dropped(self):
+        rows = mtef_multiline.split_rows(
+            r"\begin{aligned} x &= 1+2+3 \\ &= 3+3 \\ &= 6 \end{aligned}")
+        self.assertEqual(rows, ["x= 1+2+3", "= 3+3", "= 6"])
+
+    def test_bare_rows_need_no_wrapper(self):
+        rows = mtef_multiline.split_rows(r"a=b \\ =c")
+        self.assertEqual(rows, ["a=b", "=c"])
+
+    def test_split_environment_is_accepted(self):
+        self.assertEqual(mtef_multiline.split_rows(r"\begin{split} a &= b \\ &= c \end{split}"),
+                         ["a= b", "= c"])
+
+    def test_row_break_inside_a_group_is_not_a_row_break(self):
+        # A fraction body never breaks a row even if it carries a line break command pair later.
+        rows = mtef_multiline.split_rows(r"S=\frac{1}{2}ab \\ =1")
+        self.assertEqual(len(rows), 2)
+
+    def test_trailing_break_does_not_create_an_empty_row(self):
+        self.assertEqual(mtef_multiline.split_rows(r"a=b \\ =c \\"), ["a=b", "=c"])
+
+    def test_centered_stack_is_refused(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.split_rows(r"\begin{gathered} a \\ b \end{gathered}")
+        self.assertIn("centred stack", str(caught.exception))
+
+    def test_matrix_is_refused_with_its_own_reason(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.split_rows(r"\begin{array}{l} a \\ b \end{array}")
+        self.assertIn("MATRIX", str(caught.exception))
+
+    def test_several_alignment_points_are_refused(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.split_rows(r"a & b & c \\ d & e & f")
+        self.assertIn("single alignment point", str(caught.exception))
+
+    def test_single_row_belongs_to_the_single_row_writer(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.split_rows(r"x=1")
+        self.assertIn("at least two rows", str(caught.exception))
+
+    def test_block_without_a_relation_is_refused(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.split_rows(r"a+b \\ c+d")
+        self.assertIn("nothing to align", str(caught.exception))
+
+    def test_empty_row_in_the_middle_is_refused(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported):
+            mtef_multiline.split_rows(r"a=b \\ \\ =c")
+
+
+class BuildTests(unittest.TestCase):
+    def test_one_pile_with_relation_alignment_and_one_line_per_row(self):
+        body = mtef_multiline.build_multiline_mtef(r"x=1+2+3 \\ =3+3 \\ =6", 10.5)
+        parsed = mtef_read.read(body)
+        piles = [r for r in parsed["records"] if r["name"] == "PILE"]
+        self.assertEqual(len(piles), 1)
+        self.assertEqual(piles[0]["align_a"], mtef_multiline.ALIGN_RELATION)
+        self.assertEqual(len([r for r in parsed["records"] if r["name"] == "LINE"]), 3)
+
+    def test_rows_may_carry_templates(self):
+        body = mtef_multiline.build_multiline_mtef(
+            r"y=\frac{1}{2}x^2 \\ =\sqrt{x+1}", 10.5)
+        skeleton = mtef_read.skeleton(mtef_read.read(body)["records"])
+        self.assertEqual(skeleton[0], ("PILE", 4, 1))
+        self.assertIn(("TMPL", mtef_nodes.FRACTION, 0), skeleton)
+        self.assertIn(("TMPL", mtef_nodes.RADICAL, 0), skeleton)
+
+    def test_unsupported_row_content_is_refused_with_its_row_number(self):
+        with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
+            mtef_multiline.build_multiline_mtef(r"a=b \\ \hat{x}=c", 10.5)
+        self.assertIn("row 2", str(caught.exception))
+
+    def test_full_size_must_be_in_range(self):
+        with self.assertRaises(mtef_nodes.MtefUnsupported):
+            mtef_multiline.build_multiline_mtef(r"a=b \\ =c", 0)
+
+    def test_output_is_deterministic(self):
+        first = mtef_multiline.build_multiline_mtef(r"a=b \\ =c", 10.5)
+        second = mtef_multiline.build_multiline_mtef(r"a=b \\ =c", 10.5)
+        self.assertEqual(first, second)
+
+
+if __name__ == "__main__":
+    unittest.main()

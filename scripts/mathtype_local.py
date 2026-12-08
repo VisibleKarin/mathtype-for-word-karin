@@ -22,6 +22,7 @@ from xml.etree import ElementTree as ET
 from urllib.parse import unquote
 
 from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
+from mtef_multiline import build_multiline_mtef, row_texts
 from mtef_nodes import MtefUnsupported, build_equation_mtef
 import mtef_diagnose
 import mtef_read
@@ -855,9 +856,105 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
         return _publish(source, output_path, pairs, overwrite, evidence)
 
 
+def native_multiline_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
+    """Replace selected placeholder equations with a native MTEF multi-row relation-aligned block.
+
+    Rows are TeX: ``\\\\`` separates them, a surrounding ``\\begin{aligned}`` is optional and
+    stripped, and each row is parsed by the single-row writer's TeX subset, so a row may hold
+    a fraction, radical, scripts, an n-ary operator or ``\\lim``. One PILE with align_a=4 per
+    equation is what makes every row's relation signs line up.
+    """
+    source = Package(input_path)
+    _output_path(source, output_path, overwrite)
+    plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
+    if not isinstance(plan, dict) or plan.get("schema_version") != 1:
+        raise ValueError("Native-multiline plan requires schema_version 1.")
+    if plan.get("source_sha256") != source.digest:
+        raise ValueError("Source SHA-256 changed; inspect and review the native-multiline edit plan again.")
+
+    operations = plan.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("Native-multiline plan needs a nonempty operations array.")
+    jobs = []
+    seen = set()
+    for op in operations:
+        if set(op) != {"target", "tex", "full_size_pt"}:
+            raise ValueError("Native-multiline operations require exactly target, tex and full_size_pt.")
+        size = op["full_size_pt"]
+        if size != "match_context" and (isinstance(size, bool) or not isinstance(size, (float, int))
+                                        or not math.isfinite(size) or not 1 <= size <= 127):
+            raise ValueError("full_size_pt must be a finite number between 1 and 127, or match_context.")
+        target = source.target(op["target"])
+        key = (target["part"], target["index"])
+        if key in seen:
+            raise ValueError("Duplicate native-multiline target.")
+        seen.add(key)
+        if target["part"] != MAIN:
+            raise ValueError("Native-multiline replacement currently supports main-document inline equations only.")
+        try:
+            body = build_multiline_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
+            rows = list(row_texts(op["tex"]))
+        except MtefUnsupported as exc:
+            raise ValueError(f"Equation #{target['index']} block is outside the native-multiline surface: {exc}") from exc
+        jobs.append((target, size, op["tex"], rows, body))
+
+    with tempfile.TemporaryDirectory(prefix="mathtype-native-multiline-") as folder:
+        work = Path(folder)
+        carrier = work / "carrier.docx"
+        job = {"input_path": str(source.path), "output_path": str(carrier), "work_dir": str(work), "operations": []}
+        for target, size, tex, rows, body in jobs:
+            mtef_path = work / f"{target['index']}.mtef"
+            mtef_path.write_bytes(body)
+            job["operations"].append({"index": target["index"], "full_size_pt": size,
+                                      "mtef_path": str(mtef_path)})
+        job_path = work / "job.json"
+        job_path.write_text(json.dumps(job, ensure_ascii=True), encoding="utf-8")
+
+        if bridge is None:
+            import mcp_server
+            import mathtype_batch
+            mathtype_batch.refuse_concurrent_job()
+            bridge = mcp_server._invoke_bridge
+        result = bridge("format-native", {"manifest_path": str(job_path)})
+        if not result.get("ok"):
+            return result
+
+        donor = Package(carrier)
+        evidence = []
+        pairs = []
+        for target, size, tex, rows, body in jobs:
+            index = target["index"]
+            expected_size = size
+            if size == "match_context":
+                basis = json.loads((work / f"{index}-target.json").read_text(encoding="utf-8-sig"))
+                expected_size = float(basis["full_size_pt"])
+            replacement = next(r for r in donor.objects if r["part"] == MAIN and r["index"] == index)
+            saved_mtef = mtef(donor.data[replacement["embedding"]])
+            diff = mtef_read.compare(body, saved_mtef)
+            if not diff["same"]:
+                raise ValueError(f"Equation #{index} changed structure on save: first difference "
+                                 f"{diff['first_difference']}")
+            saved_rows = chain_mathml_rows((work / f"{index}-saved.mml").read_text(encoding="utf-8-sig"))
+            plain = all(re.fullmatch(r"[A-Za-z0-9=+\-<>.,\s]+", row) for row in rows)
+            if plain and [row.replace(" ", "") for row in saved_rows] != [row.replace(" ", "") for row in rows]:
+                raise ValueError(f"Equation #{index} readback rows do not match the requested rows.")
+            actual, _ = native_preferences(saved_mtef)
+            if abs(actual - expected_size) > 0.001:
+                raise ValueError(f"Equation #{index} failed Full-size readback.")
+            pairs.append((target, donor, replacement))
+            evidence.append({"index": index, "tex": tex, "rows": rows,
+                             "saved_rows": saved_rows if plain else None,
+                             "saved_full_size_pt": actual, "structure_readback": "mtef_records",
+                             "row_text_readback": "mathml" if plain else "structure-only",
+                             "native_alignment": "relation", "clipboard_used": False,
+                             "saved_native_sha256": replacement["native_sha256"]})
+        return _publish(source, output_path, pairs, overwrite, evidence)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "diagnose", "format", "replace", "native-chain", "native-math"))
+    parser.add_argument("action", choices=("inspect", "diagnose", "format", "replace", "native-chain",
+                                           "native-math", "native-multiline"))
     parser.add_argument("--input", required=True)
     parser.add_argument("--output")
     parser.add_argument("--manifest")
@@ -877,6 +974,8 @@ def main():
             result = native_chain_equations(args.input, args.output, args.manifest, args.overwrite)
         elif args.action == "native-math":
             result = native_math_equations(args.input, args.output, args.manifest, args.overwrite)
+        elif args.action == "native-multiline":
+            result = native_multiline_equations(args.input, args.output, args.manifest, args.overwrite)
         elif not args.donor:
             raise ValueError("replace requires --donor.")
         else:

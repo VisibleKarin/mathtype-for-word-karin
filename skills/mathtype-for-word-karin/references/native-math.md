@@ -18,8 +18,10 @@ has to exist, its content is overwritten.
   target is verified independently.
 
 Use Toggle TeX instead when the formula needs a construct the surface refuses (accents,
-matrices, cases, fences that must stretch), and `replace_mathtype_native_chain` when the
-formula is a multi-row calculation whose `=` signs must be relation-aligned.
+matrices, cases, fences that must stretch), and `replace_mathtype_native_multiline` when the
+formula is genuinely multi-row with its rows aligned on one relation sign. That second tool
+is not a variant of this one: it wraps the same single-row surface per row inside a native
+`PILE`, so a row can hold a fraction while the block as a whole still aligns on `=`.
 
 ## Covered surface
 
@@ -38,6 +40,41 @@ Refused with an explicit error: accents (`\hat`, `\bar`, `\vec`, `\tilde`, `\dot
 cases, `aligned`, any multi-row input, n-ary without both limits, scripts on a multi-character
 base (`\sin^2`). Refusal is deliberate — the writer only emits bytes it has seen MathType
 produce.
+
+## Multi-row: `replace_mathtype_native_multiline`
+
+Same writer, one level up. Input is TeX rows separated by `\\`; a surrounding
+`\begin{aligned}` or `\begin{split}` is accepted and stripped; `&` is dropped, because relation
+alignment anchors on the relation glyph and not on the marker. Each row is parsed by the
+surface above, so a row may carry a fraction, radical, scripts, sum/integral or `\lim`.
+
+The records are one `PILE` (`options` 0, `align_a` 4 relation, `align_b` 1 top) with one
+`LINE` per row — the structure MathType itself saves for a relation-aligned multi-line
+equation:
+
+```
+4 0 4 1                     PILE, align_a=4
+  1 0 <chars> 0             row 1
+  1 0 <chars> 0             row 2
+  0
+```
+
+Verified live on 7.8.2.441: four blocks (plain chain, fractions on both sides, `\sum` with a
+fraction, `\sqrt` with Greek) came back byte-identical through `mtef_read.compare`, the
+exported MathML is an `mtable` with one `mtd` per row, and the WMF preview of the written
+object shows the equals signs vertically aligned. Full size readback, unselected-part
+byte-identity and outside-target XML preservation all pass.
+
+Refused, each with its own reason: `gathered` (a centred stack — a different structure),
+`alignat` and a row with two `&` (one `PILE` holds a single alignment point), `array`/`matrix`/
+`pmatrix`/`cases` (a real grid, saved as `MATRIX`), a single row (use the single-row tool), a
+block with no relation at all (nothing to align), an empty row in the middle, and nested
+environments. Those go to Toggle TeX, `replace_mathtype_native_chain`, or the desktop.
+
+Row text readback differs by row content: rows of plain characters are also compared against
+the exported MathML rows, while rows carrying templates rely on the record comparison alone —
+`chain_mathml_rows` flattens a fraction to its digits, so comparing that text would be a
+weaker check than the bytes.
 
 ## How the surface was established
 

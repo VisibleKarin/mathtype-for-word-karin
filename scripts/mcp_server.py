@@ -412,6 +412,14 @@ for _name, _description, _properties, _required, _read_only in (
      "back to Toggle TeX, the native chain, or a supervised MathType session.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
+    ("replace_mathtype_native_multiline",
+     "Replace selected existing DOCX equations with a native MathType multi-row block aligned on the relation signs. "
+     "The plan supplies TeX rows separated by a double backslash, optionally wrapped in begin/end aligned or split; "
+     "each row goes through the single-row TeX surface, so a row may carry a fraction, radical, scripts, sum/integral "
+     "or lim. MathType gets one PILE with relation alignment, which is why the equals signs line up instead of the "
+     "rows being centred like array cells. Centred stacks, several alignment points, matrices and cases are refused.",
+     {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
+      "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
 ):
     TOOLS.append({"name": _name, "description": _description,
                   "inputSchema": {"type": "object", "properties": _properties, "required": _required, "additionalProperties": False},
@@ -441,6 +449,10 @@ def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             return mathtype_local.native_math_equations(arguments["input_path"], arguments["output_path"],
                                                         arguments["manifest_path"], bool(arguments.get("overwrite")),
                                                         bridge=_invoke_bridge)
+        if name == "replace_mathtype_native_multiline":
+            return mathtype_local.native_multiline_equations(arguments["input_path"], arguments["output_path"],
+                                                             arguments["manifest_path"], bool(arguments.get("overwrite")),
+                                                             bridge=_invoke_bridge)
         return mathtype_local.format_equations(arguments["input_path"], arguments["output_path"],
                                                arguments["manifest_path"], bool(arguments.get("overwrite")), bridge=_invoke_bridge)
     except Exception as exc:
@@ -1025,7 +1037,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
              "probe_mathtype_word": _probe_word}
     for tool_name in ("inspect_mathtype_equations", "diagnose_mathtype_equations", "format_mathtype_equations",
-                      "replace_mathtype_equations", "replace_mathtype_native_chain", "replace_mathtype_native_math"):
+                      "replace_mathtype_equations", "replace_mathtype_native_chain", "replace_mathtype_native_math",
+                      "replace_mathtype_native_multiline"):
         local[tool_name] = lambda args, name=tool_name: _local_equations(name, args)
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")
