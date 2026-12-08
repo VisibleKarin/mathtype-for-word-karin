@@ -17,6 +17,8 @@ Supported surface today:
   condition
 * accents over a single character: ``\\hat``, ``\\bar``, ``\\vec``, ``\\tilde``,
   ``\\dot``, ``\\ddot``, ``\\breve``
+* bold and roman style: ``\\mathbf``, ``\\boldsymbol``, ``\\bm`` (typeface 135) and ``\\mathrm``
+  (typeface 129), which MathType stores as another typeface, not as a style wrapper
 
 Every accent byte is measured too: the ``EMBELL`` record that carries it sits inside
 the ``CHAR`` record (``options`` bit 0 set), and the type code came from rendering each
@@ -48,6 +50,18 @@ TYPEFACE_GREEK = 132
 TYPEFACE_GREEK_UPPER = 133
 TYPEFACE_OPERATOR = 134
 TYPEFACE_NUMBER = 136
+TYPEFACE_BOLD = 135
+TYPEFACE_ROMAN = 129
+
+#: style command -> the typeface MathType gives the characters inside it (measured)
+TEX_STYLES = {"mathbf": TYPEFACE_BOLD, "boldsymbol": TYPEFACE_BOLD, "bm": TYPEFACE_BOLD,
+              "mathrm": TYPEFACE_ROMAN}
+
+#: which source typefaces each style has actually been seen to cover
+RESTYLE_COVERAGE = {
+    TYPEFACE_BOLD: (TYPEFACE_VARIABLE, TYPEFACE_GREEK, TYPEFACE_GREEK_UPPER, TYPEFACE_NUMBER),
+    TYPEFACE_ROMAN: (TYPEFACE_VARIABLE, TYPEFACE_NUMBER),
+}
 
 #: character -> (typeface, Symbol-font slot byte)
 SYMBOL_CHARACTERS = {
@@ -154,6 +168,34 @@ UNDECODED_ACCENTS = ("acute", "grave", "check", "overline", "underline")
 def accent(code: int, inner: tuple) -> tuple:
     """Decorate one character with an accent: the EMBELL sits inside the CHAR record."""
     return ("accent", code, inner)
+
+
+def restyle(node: tuple, typeface: int) -> tuple:
+    """Give a character another typeface the way MathType stores it.
+
+    Measured: ``\\mathbf{x}`` is one CHAR with typeface 135 and no Symbol slot byte, and
+    ``\\mathbf{\\alpha}`` is the same typeface with the Unicode code - so a styled character
+    keeps its code and loses the slot. Operators are left alone: ``\\mathbf{+}`` comes back as
+    the plain 134 operator.
+    """
+    kind = node[0]
+    if kind == "accent":
+        return ("accent", node[1], restyle(node[2], typeface))
+    if kind != "char":
+        raise MtefUnsupported(
+            "a style command is only decoded around characters and accents, not around a template")
+    _, options, current, code, _slot = node
+    if current == TYPEFACE_OPERATOR:
+        if typeface == TYPEFACE_BOLD:
+            return node
+        raise MtefUnsupported(
+            "\\mathrm around an operator is not measured; only \\mathbf leaves operators alone")
+    #: what has actually been seen, per style: bold covers letters, digits and Greek, roman only
+    #: letters and digits
+    if current not in RESTYLE_COVERAGE.get(typeface, ()):
+        raise MtefUnsupported(
+            f"no measured typeface {typeface} form for a character of typeface {current}")
+    return ("char", options & ~0x04, typeface, code, None)
 
 
 def emit(node: tuple, out: list[bytearray] | None = None) -> bytes:
@@ -449,6 +491,12 @@ class _Reader:
             index = self.optional()
             radicand = self.group()
             return self.with_scripts([radical(radicand, index)])
+        if name in TEX_STYLES:
+            argument = self.group()
+            if not argument:
+                raise MtefUnsupported(f"\\{name} needs at least one character")
+            typeface = TEX_STYLES[name]
+            return self.with_scripts([restyle(node, typeface) for node in argument])
         if name in ACCENT_CODES:
             argument = self.group()
             if len(argument) != 1 or argument[0][0] != "char":

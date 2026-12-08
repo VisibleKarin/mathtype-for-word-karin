@@ -37,6 +37,8 @@ is not a variant of this one: it wraps the same single-row surface per row insid
 | operators, relations | `+ - = \pm \times \cdot \to \infty \ge \le \ne \approx` | typeface 134 with a Symbol-font slot byte |
 | upright functions | `\sin \cos \tan \cot \log \ln \exp \max \min` | typeface 130, option `0x02` on the first letter |
 | accent on one character | `\hat{x}`, `\bar{y}`, `\vec{v}`, `\tilde{n}`, `\dot{q}`, `\ddot{x}`, `\breve{a}` | `CHAR` with option `0x01`, then `EMBELL` `06 00 <type>` inside it |
+| bold | `\mathbf{x}`, `\boldsymbol{x}`, `\bm{x}` | typeface 135, no Symbol slot byte |
+| roman | `\mathrm{d}` | typeface 129 |
 
 The accent type byte is measured per command, not inferred: each command was rendered through
 Toggle TeX on 7.8.2.441 and the object's bytes read back.
@@ -56,12 +58,39 @@ Toggle TeX on 7.8.2.441 and the object's bytes read back.
 closes the `CHAR`. The `EMBELL` carries no `END` of its own. MathType saves that back unchanged,
 and its own MathML export reads `<mover accent='true'><mi>x</mi><mo>^</mo></mover>`.
 
+### Bold and roman are typefaces, not style records
+
+Bold needs no `FONT_STYLE_DEF`: MathType writes a different typeface on the `CHAR` itself.
+
+| TeX through Toggle TeX | Stored as | Rendering |
+| --- | --- | --- |
+| `\mathbf{x}`, `\boldsymbol{x}` | `02 00 87 78 00` — typeface 135 | bold italic |
+| `\mathrm{x}`, `\mathrm{1}` | typeface 129 | upright |
+| `\mathbf{\hat{x}}` | `02 01 87 78 00 06 00 09` — typeface 135 with the accent inside | bold italic, hatted |
+| `\mathbf{\alpha}` | typeface 135, code `0x03B1`, no slot byte | bold alpha |
+| `\mathbf{+}` | unchanged, typeface 134 | operators keep their own typeface |
+
+Two consequences worth knowing:
+
+- `\bm` is **not** translated by Toggle TeX (red text), but bold italic is exactly what MathType
+  stores for `\boldsymbol`, so the native writer maps `\bm` onto the same measured bytes. The
+  route that renders through Toggle TeX still cannot take `\bm`; the native route can.
+- `\mathbf` in LaTeX means upright bold, while MathType's own `\mathbf` comes back as bold
+  italic (typeface 135, the preview confirms the slant). The writer follows MathType here, since
+  that is what the bytes are; a source that really needs upright bold is not covered yet.
+
+The writer restyles characters and accented characters only, and only where a form has been
+seen: bold covers letters, digits and Greek; roman covers letters and digits. A template inside
+`\bm{...}` (`\bm{\frac{a}{b}}`) and `\mathrm{\alpha}` or `\mathrm{+}` are refused rather than
+guessed.
+
 Refused with an explicit error: matrices, cases, `aligned`, any multi-row input, n-ary without
 both limits, scripts on a multi-character base (`\sin^2`), an accent over more than one
-character (`\hat{xy}` — MathType stores the mark inside a single `CHAR`), and the accents that
+character (`\hat{xy}` — MathType stores the mark inside a single `CHAR`), the accents that
 come back from Toggle TeX with no `EMBELL` at all (`\acute`, `\grave`, `\check`, `\overline`,
-`\underline`). Refusal is deliberate — the writer only emits bytes it has seen MathType
-produce.
+`\underline`), a style command around a template, and a style/character combination whose
+typeface has not been seen. Refusal is deliberate — the writer only emits bytes it has seen
+MathType produce.
 
 ## Multi-row: `replace_mathtype_native_multiline`
 

@@ -100,6 +100,57 @@ class WriterAccentTest(unittest.TestCase):
             self.assertIn("EMBELL", str(caught.exception))
 
 
+class WriterStyleTest(unittest.TestCase):
+    """Bold and roman are typeface codes, not FONT_STYLE_DEF wrappers."""
+
+    def test_bold_is_typeface_135_without_a_slot(self):
+        # MathType wrote \mathbf{x} as 02 00 87 78 00: options 0, typeface 0x87, code 0x0078.
+        body = mtef_nodes.build_equation_mtef(r"\mathbf{x}")[len(mtef_nodes.mtef_prefix()):]
+        self.assertIn(bytes.fromhex("0200877800"), body)
+        char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathbf{x}"))["records"]
+                if r["name"] == "CHAR"][0]
+        self.assertEqual((char["typeface"], char["options"]), (135, 0))
+
+    def test_roman_is_typeface_129(self):
+        char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathrm{d}"))["records"]
+                if r["name"] == "CHAR"][0]
+        self.assertEqual((char["typeface"], char["code"]), (129, 100))
+
+    def test_bm_matches_boldsymbol_byte_for_byte(self):
+        # \bm is not translated by Toggle TeX, but it means the same bold italic form, and that
+        # form is measured from \boldsymbol.
+        self.assertEqual(mtef_nodes.build_equation_mtef(r"\bm{x}=1"),
+                         mtef_nodes.build_equation_mtef(r"\boldsymbol{x}=1"))
+        self.assertEqual(mtef_nodes.build_equation_mtef(r"\bm{x}"),
+                         mtef_nodes.build_equation_mtef(r"\mathbf{x}"))
+
+    def test_bold_greek_keeps_the_code_and_drops_the_slot(self):
+        char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\bm{\alpha}"))["records"]
+                if r["name"] == "CHAR"][0]
+        self.assertEqual((char["typeface"], char["code"], char["options"]), (135, 0x03B1, 0))
+        self.assertNotIn("slot", char)
+
+    def test_bold_survives_under_an_accent(self):
+        # \mathbf{\hat{x}} -> CHAR(options 1, typeface 135) then EMBELL 09
+        body = mtef_nodes.build_equation_mtef(r"\mathbf{\hat{x}}")[len(mtef_nodes.mtef_prefix()):]
+        self.assertIn(bytes.fromhex("0201877800060009"), body)
+
+    def test_bold_leaves_operators_alone(self):
+        records = mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathbf{x+1}"))["records"]
+        faces = [(r["typeface"], r["code"]) for r in records if r["name"] == "CHAR"]
+        self.assertEqual(faces, [(135, 120), (134, 43), (135, 49)])
+
+    def test_bold_around_a_template_is_refused(self):
+        with self.assertRaises(mtef_nodes.MtefUnsupported) as caught:
+            mtef_nodes.build_equation_mtef(r"\bm{\frac{a}{b}}")
+        self.assertIn("template", str(caught.exception))
+
+    def test_unmeasured_style_combinations_are_refused(self):
+        for tex in (r"\mathrm{\alpha}", r"\mathrm{+}"):
+            with self.assertRaises(mtef_nodes.MtefUnsupported):
+                mtef_nodes.build_equation_mtef(tex)
+
+
 class WriterRefusalTest(unittest.TestCase):
 
     def test_nary_needs_both_limits(self):

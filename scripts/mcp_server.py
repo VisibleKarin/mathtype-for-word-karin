@@ -407,9 +407,12 @@ for _name, _description, _properties, _required, _read_only in (
      "Replace selected existing DOCX equations with a native MathType equation built directly from a TeX subset, "
      "without Toggle TeX and without opening Office by hand. Supports fraction, radical (with or without index), "
      "subscript/superscript, sum and integral with both limits, lim with its condition, accents over a single "
-     "character (hat, bar, vec, tilde, dot, ddot, breve), the verified Greek letters, "
+     "character (hat, bar, vec, tilde, dot, ddot, breve), bold and roman style (\\mathbf, \\boldsymbol, \\bm, "
+     "\\mathrm - bold is typeface 135, so \\bm works here even though Toggle TeX cannot translate it), "
+     "the verified Greek letters, "
      "operators and relations, and upright function names. One row per equation: multi-row relation alignment and "
-     "anything outside the surface (matrices, cases, and the accents MathType stores without an EMBELL record) are "
+     "anything outside the surface (matrices, cases, accents MathType stores without an EMBELL record, a style "
+     "around a template) are "
      "refused instead of encoded, so the caller can fall "
      "back to Toggle TeX, the native chain, or a supervised MathType session.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},

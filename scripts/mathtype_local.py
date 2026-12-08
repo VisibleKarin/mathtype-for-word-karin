@@ -775,7 +775,8 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
     """Replace selected placeholder equations with a native MTEF equation built from TeX.
 
     Unlike the chain writer this is not restricted to ASCII chains: the composition
-    surface covers fraction, radical, scripts, n-ary sum/integral, ``\\lim`` and the
+    surface covers fraction, radical, scripts, n-ary sum/integral, ``\\lim``, accents over one
+    character, bold and roman style (``\\mathbf``/``\\boldsymbol``/``\\bm``/``\\mathrm``) and the
     verified Greek/relation character table. One row per equation; multi-row relation
     alignment stays with ``native-chain``.
     """
