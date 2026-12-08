@@ -15,6 +15,15 @@ def built(tex):
     return mtef_nodes.build_equation_mtef(tex, 10.5)
 
 
+def matrix_mtef(rows, columns, cells=1, h_align=1):
+    """A MATRIX record the way MathType saves one: one h_align, row/column line bitmaps."""
+    body = bytearray(b"\x05\x00" + bytes([1, 1, h_align, rows, columns]))
+    body += bytes([0, 0])                                    # no partition lines
+    body += b"\x01\x01" * cells                              # empty cell lines
+    body += b"\x00"                                          # END
+    return mtef_nodes.wrap_mtef(bytes(body), 10.5)
+
+
 class DiagnoseTests(unittest.TestCase):
     def test_matching_tex_is_ok_and_kept(self):
         report = mtef_diagnose.diagnose(built(r"\frac{x}{y}"), r"\frac{x}{y}")
@@ -76,6 +85,47 @@ class DiagnoseTests(unittest.TestCase):
         before = bytes(payload)
         mtef_diagnose.diagnose(payload, r"\frac{a_1}{b}")
         self.assertEqual(payload, before)
+
+    # -- matrices: checked against the grid the TeX itself states ---------------
+
+    def test_plain_matrix_matching_its_grid_is_ok(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(3, 1, cells=3),
+                                        r"\begin{matrix} a \\ b \\ c \end{matrix}")
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertEqual(report["tex_compared_via"], "matrix-grid")
+        self.assertEqual(report["flags"], [])
+        # No byte-level writer builds matrices, so a rebuild is still desktop work.
+        self.assertEqual(report["suggested_channel"], mtef_diagnose.DESKTOP)
+
+    def test_matrix_grid_mismatch_is_degraded(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(2, 2, cells=4),
+                                        r"\begin{matrix} a \\ b \\ c \end{matrix}")
+        self.assertEqual(report["verdict"], mtef_diagnose.DEGRADED)
+        self.assertIn("matrix-grid-mismatch", [flag["code"] for flag in report["flags"]])
+
+    def test_mixed_column_spec_cannot_be_stored(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(3, 3, cells=9),
+                                        r"\begin{array}{rcl} a & b & c \\ d & e & f \\ g & h & i \end{array}")
+        self.assertEqual(report["verdict"], mtef_diagnose.DEGRADED)
+        self.assertIn("matrix-column-alignment-unsupported",
+                      [flag["code"] for flag in report["flags"]])
+
+    def test_uniform_column_spec_is_expressible(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(2, 2, cells=4),
+                                        r"\begin{array}{ll} a & b \\ c & d \end{array}")
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertEqual(report["flags"], [])
+
+    def test_matrix_request_without_a_matrix_is_degraded(self):
+        report = mtef_diagnose.diagnose(built("x"),
+                                        r"\begin{matrix} a \\ b \end{matrix}")
+        self.assertEqual(report["verdict"], mtef_diagnose.DEGRADED)
+        self.assertIn("matrix-grid-missing", [flag["code"] for flag in report["flags"]])
+
+    def test_matrix_without_tex_is_ok_but_says_the_intent_is_unknown(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(3, 3, cells=9))
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertEqual([note["code"] for note in report["notes"]], ["matrix-intent-unknown"])
 
 
 if __name__ == "__main__":

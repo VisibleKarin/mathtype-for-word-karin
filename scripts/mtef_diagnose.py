@@ -21,9 +21,15 @@ of them is reported ``ok`` with ``tex_compared: false`` -- absence of a problem 
 not proof of correctness, and the report says so instead of implying verification.
 An object that does trip one is reported ``degraded`` with ``supply_tex``, because
 which channel can still deliver it depends on what was asked for.
+
+Matrices get a second comparison that does not need the writer: a matrix request
+pins down its grid and column specification in the TeX itself, so the saved
+``MATRIX`` record can be checked against both without building anything.
 """
 
 from __future__ import annotations
+
+import re
 
 import mtef_nodes
 import mtef_read
@@ -47,14 +53,6 @@ def _saved_tokens(records):
 def _intrinsic_flags(records, tokens):
     """Problems visible without knowing what was requested."""
     flags = []
-    matrices = [token for token in tokens if token[0] == "MATRIX"]
-    if matrices:
-        flags.append({
-            "code": "matrix-without-column-spec",
-            "detail": ("a MATRIX record keeps no per-column alignment, so an array written "
-                       "this way renders with centered cells instead of the declared r/c/l"),
-            "count": len(matrices),
-        })
     piles = [token for token in tokens if token[0] == "PILE"]
     centered = [token for token in piles if token[1] == 2 and token[2] != ALIGN_RELATION]
     if centered:
@@ -70,6 +68,47 @@ def _intrinsic_flags(records, tokens):
                                                              "the object may carry structure this reader skips",
                           "tag": entry.get("tag")})
             break
+    return flags
+
+
+MATRIX_BLOCK = re.compile(
+    r"\\begin\{(matrix|array|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix)\}\s*(?:\{([a-zA-Z|]+)\})?\s*(.*?)\\end\{\1\}",
+    re.S)
+
+
+def _matrix_request(tex):
+    """Grid and column specification a matrix-like TeX block asks for, if any."""
+    match = MATRIX_BLOCK.search(tex or "")
+    if not match:
+        return None
+    body = match.group(3)
+    rows = re.split(r"\\\\", body)
+    return {"rows": len(rows),
+            "columns": max(len(row.split("&")) for row in rows),
+            "spec": match.group(2),
+            "environment": match.group(1)}
+
+
+def _grid_flag(request, tokens):
+    """A MATRIX keeps one horizontal alignment; a mixed column spec cannot be stored in it."""
+    saved = [token for token in tokens if token[0] == "MATRIX"]
+    if not saved:
+        return [{"code": "matrix-grid-missing",
+                 "detail": f"the request is a {request['rows']}x{request['columns']} grid but the object "
+                           f"holds no MATRIX record"}]
+    flags = []
+    rows, columns, h_align = saved[0][1], saved[0][2], saved[0][3]
+    if (rows, columns) != (request["rows"], request["columns"]):
+        flags.append({"code": "matrix-grid-mismatch",
+                      "detail": f"requested {request['rows']}x{request['columns']}, "
+                                f"saved {rows}x{columns}"})
+    spec = request["spec"]
+    if spec and len(set(spec)) > 1:
+        flags.append({"code": "matrix-column-alignment-unsupported",
+                      "detail": ("the MTEF MATRIX record carries a single h_align "
+                                 f"({h_align}), so a mixed spec such as {spec!r} cannot be stored in it; "
+                                 "whether MathType's own dialog can express per-column alignment is not "
+                                 "verified")})
     return flags
 
 
@@ -108,6 +147,11 @@ def diagnose(saved: bytes, tex: str | None = None) -> dict:
         return report
 
     if tex is None:
+        if any(token[0] == "MATRIX" for token in tokens):
+            report.setdefault("notes", []).append({
+                "code": "matrix-intent-unknown",
+                "detail": ("a MATRIX record carries a single h_align; without the requested TeX this "
+                           "report cannot tell whether a per-column specification was asked for")})
         if report["flags"]:
             report.update(verdict=DEGRADED, suggested_channel=SUPPLY_TEX,
                           reason="intrinsic flags only; pass the manifest's TeX to learn which channel can "
@@ -118,6 +162,23 @@ def diagnose(saved: bytes, tex: str | None = None) -> dict:
 
     check = _tex_check(tex)
     report["tex_surface"] = check["surface"]
+    request = _matrix_request(tex)
+    if request:
+        # The writer cannot build a matrix, but a matrix request can still be checked
+        # against the saved grid, which is the part TeX actually pins down.
+        grid_flags = _grid_flag(request, tokens)
+        report["flags"].extend(grid_flags)
+        report["tex_compared"] = True
+        report["tex_compared_via"] = "matrix-grid"
+        report["request"] = request
+        if grid_flags:
+            report.update(verdict=DEGRADED, suggested_channel=DESKTOP,
+                          reason="the saved matrix does not match the requested grid or column spec")
+        else:
+            report.update(verdict=OK, suggested_channel=DESKTOP,
+                          reason="grid matches; no byte-level writer builds matrices, so a rebuild "
+                                 "would need the desktop")
+        return report
     if not check["surface"]:
         report.update(verdict=DEGRADED if report["flags"] else OK,
                       suggested_channel=DESKTOP,
@@ -127,8 +188,6 @@ def diagnose(saved: bytes, tex: str | None = None) -> dict:
     diff = mtef_read.compare(check["expected"], saved)
     report["tex_compared"] = True
     if diff["same"]:
-        report["flags"] = [flag for flag in report["flags"]
-                           if flag["code"] not in ("matrix-without-column-spec",)]
         report.update(verdict=OK if not report["flags"] else DEGRADED,
                       suggested_channel=KEEP if not report["flags"] else NATIVE_MATH)
         if report["flags"]:
