@@ -22,7 +22,7 @@ from xml.etree import ElementTree as ET
 from urllib.parse import unquote
 
 from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
-from mtef_multiline import build_multiline_mtef, row_texts
+from mtef_multiline import ALIGN_CENTRE, build_multiline_mtef, row_texts, stack_rows
 from mtef_nodes import MtefUnsupported, build_equation_mtef
 import mtef_beside
 import mtef_diagnose
@@ -861,12 +861,13 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
 
 
 def native_multiline_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
-    """Replace selected placeholder equations with a native MTEF multi-row relation-aligned block.
+    """Replace selected placeholder equations with a native MTEF multi-row block.
 
     Rows are TeX: ``\\\\`` separates them, a surrounding ``\\begin{aligned}`` is optional and
     stripped, and each row is parsed by the single-row writer's TeX subset, so a row may hold
-    a fraction, radical, scripts, an n-ary operator or ``\\lim``. One PILE with align_a=4 per
-    equation is what makes every row's relation signs line up.
+    a fraction, radical, scripts, an n-ary operator or ``\\lim``. One PILE per equation:
+    ``align_a=4`` makes every row's relation signs line up, and ``\\begin{gathered}`` asks for
+    the centred form instead (``align_a=2``), for blocks that have no relation to align on.
     """
     source = Package(input_path)
     _output_path(source, output_path, overwrite)
@@ -897,16 +898,17 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
             raise ValueError("Native-multiline replacement currently supports main-document inline equations only.")
         try:
             body = build_multiline_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
-            rows = list(row_texts(op["tex"]))
+            align_a, rows = stack_rows(op["tex"])
         except MtefUnsupported as exc:
             return mtef_tier.refusal(op["tex"], exc, target["index"])
-        jobs.append((target, size, op["tex"], rows, body))
+        jobs.append((target, size, op["tex"], rows, body,
+                     "centre" if align_a == ALIGN_CENTRE else "relation"))
 
     with tempfile.TemporaryDirectory(prefix="mathtype-native-multiline-") as folder:
         work = Path(folder)
         carrier = work / "carrier.docx"
         job = {"input_path": str(source.path), "output_path": str(carrier), "work_dir": str(work), "operations": []}
-        for target, size, tex, rows, body in jobs:
+        for target, size, tex, rows, body, align in jobs:
             mtef_path = work / f"{target['index']}.mtef"
             mtef_path.write_bytes(body)
             job["operations"].append({"index": target["index"], "full_size_pt": size,
@@ -926,7 +928,7 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
         donor = Package(carrier)
         evidence = []
         pairs = []
-        for target, size, tex, rows, body in jobs:
+        for target, size, tex, rows, body, align in jobs:
             index = target["index"]
             expected_size = size
             if size == "match_context":
@@ -950,7 +952,7 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
                              "saved_rows": saved_rows if plain else None,
                              "saved_full_size_pt": actual, "structure_readback": "mtef_records",
                              "row_text_readback": "mathml" if plain else "structure-only",
-                             "native_alignment": "relation", "clipboard_used": False,
+                             "native_alignment": align, "clipboard_used": False,
                              "saved_native_sha256": replacement["native_sha256"]})
         return _publish(source, output_path, pairs, overwrite, evidence)
 

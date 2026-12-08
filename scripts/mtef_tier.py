@@ -52,7 +52,8 @@ DESKTOP_REASONS = {
     },
     "no-relation": {
         "why": "no row carries a relation sign, so there is nothing for relation alignment to anchor on",
-        "work": "if the source really is a plain stack, build it as a centred multi-line block",
+        "work": "if the source really is a plain stack, wrap its rows in \\begin{gathered} — the "
+            "multi-row writer emits that as a centred PILE",
     },
     "empty-row": {
         "why": "an empty row in the middle of the block has no LINE to become",
@@ -129,11 +130,13 @@ def classify(tex: str) -> dict:
 
     if _looks_multirow(tex):
         try:
-            rows = mtef_multiline.build_multiline_mtef(tex, 10.5)
-            del rows
-            return {"ok": True, "tier": TIER_MULTI, "tex": tex,
-                    "rows": list(mtef_multiline.row_texts(tex)),
-                    "detail": "the multi-row writer accepts this block as one relation-aligned PILE"}
+            align_a, rows = mtef_multiline.stack_rows(tex)
+            mtef_multiline.build_multiline_mtef(tex, 10.5)
+            return {"ok": True, "tier": TIER_MULTI, "tex": tex, "rows": rows,
+                    "align": "centre" if align_a == mtef_multiline.ALIGN_CENTRE else "relation",
+                    "detail": "the multi-row writer accepts this block as one PILE (%s)"
+                              % ("centred stack" if align_a == mtef_multiline.ALIGN_CENTRE
+                                 else "relation-aligned")}
         except MtefUnsupported as exc:
             construct = _construct(str(exc))
             if construct == "other":

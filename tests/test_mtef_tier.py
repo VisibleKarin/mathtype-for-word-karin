@@ -31,9 +31,11 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(report["construct"], "matrix")
         self.assertIn("matrix", report["desktop"]["work"])
 
-    def test_centred_stack_is_its_own_construct(self):
-        self.assertEqual(mtef_tier.classify(r"\begin{gathered} a \\ b \end{gathered}")["construct"],
-                         "stack")
+    def test_centred_stack_is_tier_b_and_says_it_is_centred(self):
+        report = mtef_tier.classify(r"\begin{gathered} a \\ b \end{gathered}")
+        self.assertEqual(report["tier"], mtef_tier.TIER_MULTI)
+        self.assertEqual(report["align"], "centre")
+        self.assertEqual(report["rows"], ["a", "b"])
 
     def test_several_alignment_points_are_their_own_construct(self):
         self.assertEqual(mtef_tier.classify(r"a & b & c \\ d & e & f")["construct"],

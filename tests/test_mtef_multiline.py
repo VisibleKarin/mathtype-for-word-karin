@@ -33,10 +33,21 @@ class SplitRowsTests(unittest.TestCase):
     def test_trailing_break_does_not_create_an_empty_row(self):
         self.assertEqual(mtef_multiline.split_rows(r"a=b \\ =c \\"), ["a=b", "=c"])
 
-    def test_centered_stack_is_refused(self):
+    def test_centred_stack_takes_its_rows_and_asks_for_centre_alignment(self):
+        align_a, rows = mtef_multiline.stack_rows(r"\begin{gathered} a+b \\ c \\ d \end{gathered}")
+        self.assertEqual(align_a, mtef_multiline.ALIGN_CENTRE)
+        self.assertEqual(rows, ["a+b", "c", "d"])
+
+    def test_centred_stack_may_hold_rows_without_any_relation(self):
+        # Nothing to align on is exactly what a centred stack means; only the relation
+        # shape needs a relation sign.
+        self.assertEqual(mtef_multiline.stack_rows(r"\begin{gathered} p \\ q \end{gathered}")[1],
+                         ["p", "q"])
+
+    def test_centred_stack_refuses_an_alignment_marker(self):
         with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
-            mtef_multiline.split_rows(r"\begin{gathered} a \\ b \end{gathered}")
-        self.assertIn("centred stack", str(caught.exception))
+            mtef_multiline.stack_rows(r"\begin{gathered} a &= b \\ c &= d \end{gathered}")
+        self.assertIn("one cell per row", str(caught.exception))
 
     def test_matrix_is_refused_with_its_own_reason(self):
         with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
@@ -93,6 +104,22 @@ class BuildTests(unittest.TestCase):
         first = mtef_multiline.build_multiline_mtef(r"a=b \\ =c", 10.5)
         second = mtef_multiline.build_multiline_mtef(r"a=b \\ =c", 10.5)
         self.assertEqual(first, second)
+
+    def test_a_centred_stack_is_one_pile_with_centre_alignment(self):
+        body = mtef_multiline.build_multiline_mtef(
+            r"\begin{gathered} a+b+c+d+1 \\ xy \\ p \end{gathered}", 10.5)
+        parsed = mtef_read.read(body)
+        self.assertEqual(mtef_read.skeleton(parsed["records"])[0], ("PILE", 2, 1))
+        self.assertEqual(len([r for r in parsed["records"] if r["name"] == "LINE"]), 3)
+
+    def test_centred_and_relation_blocks_differ_only_in_the_alignment_byte(self):
+        # Same rows, same glyphs: the only byte that may move is align_a.
+        centred = mtef_multiline.build_multiline_mtef(r"\begin{gathered} x=1 \\ y=1 \end{gathered}", 10.5)
+        relation = mtef_multiline.build_multiline_mtef(r"x=1 \\ y=1", 10.5)
+        differing = [i for i, (left, right) in enumerate(zip(centred, relation)) if left != right]
+        self.assertEqual(len(differing), 1, differing)
+        self.assertEqual(centred[differing[0]], mtef_multiline.ALIGN_CENTRE)
+        self.assertEqual(relation[differing[0]], mtef_multiline.ALIGN_RELATION)
 
 
 if __name__ == "__main__":
