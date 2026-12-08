@@ -167,6 +167,9 @@ The three refusals of the writers are deliberate and static: `mtef_nodes` refuse
 | `gathered` (`live_gathered.py`) | one `PILE`, `align_a=2`, three rows |
 | Multi-target beside (`live_beside_multi.py`) | plan order `[1,2]` and `[2,1]` identical field by field; 4 orphan parts + 4 relationships removed; source bytes unchanged |
 | End-to-end across tiers (`verify_final_261208.py`) | one DOCX, three objects, /A/ then /B/ then /C/ on the same file: all three `ok`, Word reopens with 3 objects, object 3's `oleObject3.bin` + `image3.wmf` removed, no untranslated text |
+| UI activation (double-click, 2026-12-08) | each of the three objects opened MathType's own editor: A showed `x̂ = 1/2`, B showed the two rows aligned on `=`, C showed the 2×2 grid; the caret entered the C grid, a palette template inserted into it and was undone; closed without saving, file hash unchanged |
+
+The last row is the one that answers "can a user edit these?" — every earlier check proves the payload is valid, this one proves the OLE server accepts it and hands the user a normal editor. Note what it does *not* prove: that the equation looks right in every MathType preference set, and that saving from the UI returns the same bytes (it does not — MathType rewrites its own data on save, which is why every check re-parses instead of comparing bytes).
 
 The end-to-end run is the one that matters most, because it exercises the transition that unit tests cannot: the output of tier B (a `PILE`) is the input of tier C's beside path, which is where the `describe()` defect appeared.
 
