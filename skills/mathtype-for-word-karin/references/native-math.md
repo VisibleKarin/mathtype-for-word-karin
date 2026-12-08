@@ -68,3 +68,24 @@ produce.
   of publishing.
 - The bridge needs `HKCU\Software\Design Science\DSMT7\WordCommands` to exist (an empty key is
   enough) on hosts where MathType was reinstalled.
+
+## Knowing whether the previous route actually delivered
+
+`diagnose_mathtype_equations` is the read-only companion to this file. It reads a finished DOCX,
+walks each saved object the same way this writer's readback does, and reports one of three
+verdicts per object: `ok`, `degraded`, `unreadable`. Pass the render manifest and it compares
+each object against the structure its TeX implies, which is what catches the failure that a
+render report cannot: a construct that saved with less structure than it was asked for.
+
+- It runs on the package only — no Office, no clipboard, nothing rewritten.
+- It never changes a tool's result. Whether a degraded object is re-done with this writer, left
+  as it is, or taken over on the desktop is the caller's decision, which is why the diagnosis is
+  a separate call rather than a stricter renderer. Tightening the renderer would start rejecting
+  manifests it accepts today.
+- `suggested_channel` is `native_math` only when the requested TeX is inside this writer's
+  surface; when the TeX itself is refused, the advice is `desktop` because no byte-level path
+  exists yet for that construct.
+- Without a manifest the report still flags intrinsic losses — a `MATRIX` record (an `array`
+  that kept no column specification) and a `PILE` centred instead of relation-aligned — but it
+  answers `supply_tex` rather than naming a channel, since which channel can still deliver the
+  object depends on what was asked for.

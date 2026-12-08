@@ -395,6 +395,14 @@ for _name, _description, _properties, _required, _read_only in (
      "scripts, fences, accents, matrices and unsupported operators are rejected instead of encoded.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
+    ("diagnose_mathtype_equations",
+     "Report what each saved DOCX MathType object's structure actually is, without Office and without changing "
+     "anything. Supply the render manifest to compare each object against the structure its TeX implies; then a "
+     "dropped alignment or a matrix without column specification shows up as degraded even though the render "
+     "reported success. Returns per-object verdict, flags, and the channel that could still deliver it, so the "
+     "caller decides whether to keep the render, redo it with replace_mathtype_native_math, or take over the desktop.",
+     {"input_path": {"type": "string"}, "manifest_path": {"type": "string"}},
+     ["input_path"], True),
     ("replace_mathtype_native_math",
      "Replace selected existing DOCX equations with a native MathType equation built directly from a TeX subset, "
      "without Toggle TeX and without opening Office by hand. Supports fraction, radical (with or without index), "
@@ -416,6 +424,8 @@ def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     try:
         if name == "inspect_mathtype_equations":
             return mathtype_local.inspect_document(arguments["document_path"])
+        if name == "diagnose_mathtype_equations":
+            return mathtype_local.diagnose_document(arguments["input_path"], arguments.get("manifest_path"))
         if name == "replace_mathtype_equations":
             return mathtype_local.replace_equations(arguments["input_path"], arguments["output_path"],
                                                     arguments["manifest_path"], arguments["donor_path"],
@@ -1014,8 +1024,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     }
     local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
              "probe_mathtype_word": _probe_word}
-    for tool_name in ("inspect_mathtype_equations", "format_mathtype_equations", "replace_mathtype_equations",
-                      "replace_mathtype_native_chain", "replace_mathtype_native_math"):
+    for tool_name in ("inspect_mathtype_equations", "diagnose_mathtype_equations", "format_mathtype_equations",
+                      "replace_mathtype_equations", "replace_mathtype_native_chain", "replace_mathtype_native_math"):
         local[tool_name] = lambda args, name=tool_name: _local_equations(name, args)
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")

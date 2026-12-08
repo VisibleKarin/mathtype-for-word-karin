@@ -23,6 +23,7 @@ from urllib.parse import unquote
 
 from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
 from mtef_nodes import MtefUnsupported, build_equation_mtef
+import mtef_diagnose
 import mtef_read
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -366,6 +367,54 @@ def inspect_document(document_path):
     p = Package(document_path)
     return {"ok": True, "document_path": str(p.path), "source_sha256": p.digest,
             "equations": p.rows(), "scope": "DOCX package; no Office session or internal Full-size readback"}
+
+
+def diagnose_document(document_path, manifest_path=None):
+    """Report what each saved object's structure actually is. Read-only by construction.
+
+    A render that reported success is not evidence of a correct structure: an array
+    can lose its column alignment on save while the object still looks finished. This
+    reports the difference and names the channel that could still deliver it, and
+    leaves the decision to the caller.
+    """
+    p = Package(document_path)
+    main = [row for row in p.objects if row["part"] == MAIN]
+    texts = None
+    mapping = "no-manifest"
+    if manifest_path:
+        plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
+        if not isinstance(plan, dict) or plan.get("schema_version") != 1:
+            raise ValueError("Diagnosis manifest requires schema_version 1.")
+        equations = plan.get("equations")
+        if not isinstance(equations, list):
+            raise ValueError("Diagnosis manifest needs an equations array.")
+        texts = [eq.get("tex") for eq in equations]
+        if len(texts) == len(main):
+            mapping = "equation-order"
+        else:
+            mapping = f"count-mismatch ({len(texts)} equations, {len(main)} objects); TeX not matched"
+
+    reports = []
+    for index, row in enumerate(main, start=1):
+        tex = texts[index - 1] if mapping == "equation-order" else None
+        try:
+            saved = mtef(p.data[row["embedding"]])
+        except Exception as exc:
+            reports.append({"index": index, "native_sha256": row["native_sha256"],
+                            "verdict": mtef_diagnose.UNREADABLE, "flags": [],
+                            "tex_compared": False, "tex_surface": None,
+                            "suggested_channel": mtef_diagnose.DESKTOP,
+                            "reason": f"not an MTEF 5 object: {exc}"})
+            continue
+        report = mtef_diagnose.diagnose(saved, tex)
+        report["index"] = index
+        report["native_sha256"] = row["native_sha256"]
+        reports.append(report)
+
+    return {"ok": True, "document_path": str(p.path), "source_sha256": p.digest,
+            "manifest_mapping": mapping, "equations": reports,
+            "summary": mtef_diagnose.summarize(reports),
+            "scope": "DOCX package read only; nothing rewritten, no Office session"}
 
 
 def read_plan(path, source):
@@ -808,7 +857,7 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("inspect", "format", "replace", "native-chain", "native-math"))
+    parser.add_argument("action", choices=("inspect", "diagnose", "format", "replace", "native-chain", "native-math"))
     parser.add_argument("--input", required=True)
     parser.add_argument("--output")
     parser.add_argument("--manifest")
@@ -818,6 +867,8 @@ def main():
     try:
         if args.action == "inspect":
             result = inspect_document(args.input)
+        elif args.action == "diagnose":
+            result = diagnose_document(args.input, args.manifest)
         elif not args.output or not args.manifest:
             raise ValueError("format/replace require --output and --manifest.")
         elif args.action == "format":
