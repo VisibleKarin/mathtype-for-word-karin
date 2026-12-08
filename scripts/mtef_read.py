@@ -287,8 +287,10 @@ def skeleton(records) -> list[tuple]:
         elif name == "PILE":
             result.append(("PILE", entry.get("align_a"), entry.get("align_b")))
         elif name == "MATRIX":
+            # ``justification`` is the one column-alignment value the record carries; it is
+            # written by the "列对齐方式" radio group of MathType's Change Matrix dialog.
             result.append(("MATRIX", entry.get("rows"), entry.get("columns"),
-                           entry.get("h_align")))
+                           entry.get("justification"), entry.get("h_align")))
         else:
             result.append((name,))
     while result and result[-1] == ("END",):

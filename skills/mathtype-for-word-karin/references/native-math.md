@@ -89,3 +89,29 @@ render report cannot: a construct that saved with less structure than it was ask
   that kept no column specification) and a `PILE` centred instead of relation-aligned — but it
   answers `supply_tex` rather than naming a channel, since which channel can still deliver the
   object depends on what was asked for.
+
+### A matrix holds one alignment for the whole block
+
+The `MATRIX` record's field order is `options, valign, justification, h_align, rows, columns`,
+followed by the row and column separator bitmaps. `justification` is the column alignment —
+all columns share it. Measured on 7.8.2.441 by changing 格式 > 矩阵 > 更改矩阵 > 列对齐方式 and
+reading the saved bytes back:
+
+| 列对齐方式 | `justification` |
+| --- | --- |
+| 左侧 | 0 |
+| 居中 | 1 |
+| 右侧 | 2 (by position in the enum; not read back) |
+| 在 = 号 | 3 |
+| 在 . 号 | 4 (by position in the enum; not read back) |
+
+`h_align` stayed at 1 through every change, so it is not the column alignment. The dialog has
+no per-column control at all — the grid area in it only draws separator lines. Two consequences:
+
+- A uniform column spec is expressible (`ll` → 0, `cc` → 1, `rr` → 2), so it is not a loss.
+- A mixed spec (`array{rcl}`, the usual reason someone writes `array` instead of `matrix`)
+  cannot be expressed by any route: the byte field is scalar and the UI that writes it is
+  scalar too. `matrix-column-alignment-unsupported` means exactly this, and it is the one
+  matrix finding that justifies moving the object to the desktop.
+- `在 = 号` still works: it aligns the relation signs of every row inside the block, which is
+  the same visual result as `PILE align_a=4` for a one-column block.

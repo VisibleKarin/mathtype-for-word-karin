@@ -36,6 +36,13 @@ import mtef_read
 
 ALIGN_RELATION = 4
 
+#: MATRIX ``justification`` values, measured on MathType 7.8.2.441. The dialog offers one
+#: radio group for the whole matrix ("列对齐方式"); changing it rewrites this byte and
+#: leaves ``h_align`` at 1, so h_align is not the column alignment.
+MATRIX_JUSTIFICATION = {0: "left", 1: "center", 2: "right", 3: "relation", 4: "decimal"}
+#: column spec letters that the single justification value can express
+MATRIX_SPEC_TO_JUSTIFICATION = {"l": 0, "c": 1, "r": 2}
+
 OK = "ok"
 DEGRADED = "degraded"
 UNREADABLE = "unreadable"
@@ -90,14 +97,14 @@ def _matrix_request(tex):
 
 
 def _grid_flag(request, tokens):
-    """A MATRIX keeps one horizontal alignment; a mixed column spec cannot be stored in it."""
+    """A MATRIX keeps one column alignment for the whole block; a mixed spec cannot be stored."""
     saved = [token for token in tokens if token[0] == "MATRIX"]
     if not saved:
         return [{"code": "matrix-grid-missing",
                  "detail": f"the request is a {request['rows']}x{request['columns']} grid but the object "
                            f"holds no MATRIX record"}]
     flags = []
-    rows, columns, h_align = saved[0][1], saved[0][2], saved[0][3]
+    rows, columns, justification = saved[0][1], saved[0][2], saved[0][3]
     if (rows, columns) != (request["rows"], request["columns"]):
         flags.append({"code": "matrix-grid-mismatch",
                       "detail": f"requested {request['rows']}x{request['columns']}, "
@@ -105,10 +112,13 @@ def _grid_flag(request, tokens):
     spec = request["spec"]
     if spec and len(set(spec)) > 1:
         flags.append({"code": "matrix-column-alignment-unsupported",
-                      "detail": ("the MTEF MATRIX record carries a single h_align "
-                                 f"({h_align}), so a mixed spec such as {spec!r} cannot be stored in it; "
-                                 "whether MathType's own dialog can express per-column alignment is not "
-                                 "verified")})
+                      "detail": ("the MTEF MATRIX record stores one justification for the whole block "
+                                 f"({justification} = "
+                                 f"{MATRIX_JUSTIFICATION.get(justification, 'unknown')}), and MathType's "
+                                 "Change Matrix dialog exposes no per-column control, so a mixed spec "
+                                 f"such as {spec!r} cannot be expressed; no channel restores it -- the "
+                                 "desktop can only lay the block out by hand, it cannot store the "
+                                 "spec either")})
     return flags
 
 
@@ -147,11 +157,15 @@ def diagnose(saved: bytes, tex: str | None = None) -> dict:
         return report
 
     if tex is None:
-        if any(token[0] == "MATRIX" for token in tokens):
+        matrix_tokens = [token for token in tokens if token[0] == "MATRIX"]
+        if matrix_tokens:
             report.setdefault("notes", []).append({
                 "code": "matrix-intent-unknown",
-                "detail": ("a MATRIX record carries a single h_align; without the requested TeX this "
-                           "report cannot tell whether a per-column specification was asked for")})
+                "detail": ("a MATRIX record stores one justification for the whole block "
+                           f"({matrix_tokens[0][3]} = "
+                           f"{MATRIX_JUSTIFICATION.get(matrix_tokens[0][3], 'unknown')}); without the "
+                           "requested TeX this report cannot tell whether a per-column specification "
+                           "was asked for")})
         if report["flags"]:
             report.update(verdict=DEGRADED, suggested_channel=SUPPLY_TEX,
                           reason="intrinsic flags only; pass the manifest's TeX to learn which channel can "

@@ -15,9 +15,13 @@ def built(tex):
     return mtef_nodes.build_equation_mtef(tex, 10.5)
 
 
-def matrix_mtef(rows, columns, cells=1, h_align=1):
-    """A MATRIX record the way MathType saves one: one h_align, row/column line bitmaps."""
-    body = bytearray(b"\x05\x00" + bytes([1, 1, h_align, rows, columns]))
+def matrix_mtef(rows, columns, cells=1, justification=1):
+    """A MATRIX record the way MathType saves one: one justification, row/column line bitmaps.
+
+    Field order in the record is options, valign, justification, h_align, rows, columns;
+    only ``justification`` is written by the Change Matrix dialog's 列对齐方式 group.
+    """
+    body = bytearray(b"\x05\x00" + bytes([1, justification, 1, rows, columns]))
     body += bytes([0, 0])                                    # no partition lines
     body += b"\x01\x01" * cells                              # empty cell lines
     body += b"\x00"                                          # END
@@ -115,6 +119,22 @@ class DiagnoseTests(unittest.TestCase):
                                         r"\begin{array}{ll} a & b \\ c & d \end{array}")
         self.assertEqual(report["verdict"], mtef_diagnose.OK)
         self.assertEqual(report["flags"], [])
+
+    def test_relation_aligned_matrix_reports_the_measured_value(self):
+        # 3 = "在 = 号", measured on MathType 7.8.2.441; the uniform spec is still expressible.
+        report = mtef_diagnose.diagnose(matrix_mtef(3, 1, cells=3, justification=3),
+                                        r"\begin{array}{l} a \\ b \\ c \end{array}")
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertEqual(report["flags"], [])
+
+    def test_mixed_spec_detail_names_the_justification_field(self):
+        report = mtef_diagnose.diagnose(matrix_mtef(3, 3, cells=9, justification=0),
+                                        r"\begin{array}{rcl} a & b & c \\ d & e & f \\ g & h & i \end{array}")
+        detail = [flag["detail"] for flag in report["flags"]
+                  if flag["code"] == "matrix-column-alignment-unsupported"][0]
+        self.assertIn("justification", detail)
+        self.assertIn("left", detail)
+        self.assertNotIn("h_align", detail)
 
     def test_matrix_request_without_a_matrix_is_degraded(self):
         report = mtef_diagnose.diagnose(built("x"),
