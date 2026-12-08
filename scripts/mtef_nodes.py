@@ -15,9 +15,15 @@ Supported surface today:
   subscript+superscript
 * n-ary sum and integral with lower/upper limits, and ``\\lim`` with its
   condition
+* accents over a single character: ``\\hat``, ``\\bar``, ``\\vec``, ``\\tilde``,
+  ``\\dot``, ``\\ddot``, ``\\breve``
 
-Accents (``\\hat``, ``\\bar``) are refused: the ``EMBELL`` payload is not
-decoded yet, and guessing it would silently produce a wrong glyph.
+Every accent byte is measured too: the ``EMBELL`` record that carries it sits inside
+the ``CHAR`` record (``options`` bit 0 set), and the type code came from rendering each
+command through Toggle TeX on 7.8.2.441 and reading the byte back — see
+``ACCENT_CODES``. ``\\acute``, ``\\grave``, ``\\check``, ``\\overline`` and ``\\underline``
+are still refused: they come back with no ``EMBELL`` at all, so they use some other
+mechanism that has not been decoded.
 """
 from __future__ import annotations
 
@@ -131,6 +137,24 @@ SYM = ("plain", 13)
 FULL = ("plain", 10)
 END = ("plain", 0)
 
+#: embellishment type byte, measured one command at a time through Toggle TeX on 7.8.2.441
+ACCENT_CODES = {
+    "dot": 0x02,
+    "ddot": 0x03,
+    "tilde": 0x08,
+    "hat": 0x09,
+    "vec": 0x0B,
+    "bar": 0x11,
+    "breve": 0x14,
+}
+#: accents that exist in TeX but come back from MathType with no EMBELL record at all
+UNDECODED_ACCENTS = ("acute", "grave", "check", "overline", "underline")
+
+
+def accent(code: int, inner: tuple) -> tuple:
+    """Decorate one character with an accent: the EMBELL sits inside the CHAR record."""
+    return ("accent", code, inner)
+
 
 def emit(node: tuple, out: list[bytearray] | None = None) -> bytes:
     """Serialize one node tree. Returns bytes; pass ``out`` for recursion only."""
@@ -164,6 +188,18 @@ def emit(node: tuple, out: list[bytearray] | None = None) -> bytes:
         for child in children:
             emit(child, sink)
         sink.append(b"\x00")
+        return b"".join(sink)
+    if kind == "accent":
+        # Measured layout: CHAR with options bit 0 set, the three-byte EMBELL record inside it,
+        # then the single END that closes the CHAR. EMBELL itself carries no END.
+        _, code, inner = node
+        if inner[0] != "char":
+            raise MtefUnsupported("an accent applies to a single character")
+        _, options, typeface, char_code, extra = inner
+        sink.append(bytes([2, options | 0x01, typeface]) + struct.pack("<H", char_code))
+        if options & 0x04:
+            sink.append(bytes([char_code & 0xFF if extra is None else extra]))
+        sink.append(bytes([6, 0, code]) + b"\x00")
         return b"".join(sink)
     if kind == "plain":
         sink.append(bytes([node[1]]))
@@ -369,7 +405,7 @@ class _Reader:
             changed = True
         if not changed:
             return base
-        if len(base) != 1 or base[0][0] != "char":
+        if len(base) != 1 or base[0][0] not in ("char", "accent"):
             raise MtefUnsupported("scripts are only supported on a single character base")
         return base + [scripted(sub, sup)]
 
@@ -413,8 +449,17 @@ class _Reader:
             index = self.optional()
             radicand = self.group()
             return self.with_scripts([radical(radicand, index)])
-        if name in ("hat", "bar", "vec", "tilde", "dot"):
-            raise MtefUnsupported(f"accent \\{name} is not decoded yet (EMBELL payload)")
+        if name in ACCENT_CODES:
+            argument = self.group()
+            if len(argument) != 1 or argument[0][0] != "char":
+                raise MtefUnsupported(
+                    f"accent \\{name} over more than one character is not decoded; MathType stores "
+                    "the accent inside a single CHAR record")
+            return self.with_scripts([accent(ACCENT_CODES[name], argument[0])])
+        if name in UNDECODED_ACCENTS:
+            raise MtefUnsupported(
+                f"accent \\{name} is not decoded: MathType saves it with no EMBELL record, so it "
+                "uses a mechanism this writer does not reproduce yet")
         if name in TEX_SYMBOLS:
             return self.with_scripts([char(TEX_SYMBOLS[name])])
         raise MtefUnsupported(f"unsupported TeX command \\{name}")

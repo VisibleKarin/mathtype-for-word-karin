@@ -27,9 +27,12 @@ TIER_DESKTOP = "C"
 #: constructs no byte route writes, with the hand work that replaces it
 DESKTOP_REASONS = {
     "accent": {
-        "why": "the MTEF embellishment payload behind \\hat, \\bar, \\vec, \\tilde and \\dot "
-               "is not decoded yet, and Toggle TeX does not translate these commands either",
-        "work": "add the accent from MathType's accent palette over the symbol",
+        "why": "MathType stores \\acute, \\grave, \\check, \\overline and \\underline with no EMBELL "
+               "record at all, so the byte layout for them is still unknown; \\hat, \\bar, \\vec, "
+               "\\tilde, \\dot, \\ddot and \\breve are written natively now, and only their "
+               "multi-character forms still land here",
+        "work": "add the accent from MathType's accent palette, or put the accent over a single "
+                "character in the source",
     },
     "matrix": {
         "why": "a matrix is a MATRIX record, a different structure from the PILE these writers emit; "

@@ -17,8 +17,9 @@ has to exist, its content is overwritten.
 - A batch of such replacements in one document — the plan is a list of operations and each
   target is verified independently.
 
-Use Toggle TeX instead when the formula needs a construct the surface refuses (accents,
-matrices, cases, fences that must stretch), and `replace_mathtype_native_multiline` when the
+Use Toggle TeX instead when the formula needs a construct the surface refuses (matrices,
+cases, fences that must stretch, the accents MathType stores without an `EMBELL` record), and
+`replace_mathtype_native_multiline` when the
 formula is genuinely multi-row with its rows aligned on one relation sign. That second tool
 is not a variant of this one: it wraps the same single-row surface per row inside a native
 `PILE`, so a row can hold a fraction while the block as a whole still aligns on `=`.
@@ -35,10 +36,31 @@ is not a variant of this one: it wraps the same single-row surface per row insid
 | Greek | `\alpha \beta \gamma \theta \lambda \pi \Delta` | typeface 132 / 133 |
 | operators, relations | `+ - = \pm \times \cdot \to \infty \ge \le \ne \approx` | typeface 134 with a Symbol-font slot byte |
 | upright functions | `\sin \cos \tan \cot \log \ln \exp \max \min` | typeface 130, option `0x02` on the first letter |
+| accent on one character | `\hat{x}`, `\bar{y}`, `\vec{v}`, `\tilde{n}`, `\dot{q}`, `\ddot{x}`, `\breve{a}` | `CHAR` with option `0x01`, then `EMBELL` `06 00 <type>` inside it |
 
-Refused with an explicit error: accents (`\hat`, `\bar`, `\vec`, `\tilde`, `\dot`), matrices,
-cases, `aligned`, any multi-row input, n-ary without both limits, scripts on a multi-character
-base (`\sin^2`). Refusal is deliberate — the writer only emits bytes it has seen MathType
+The accent type byte is measured per command, not inferred: each command was rendered through
+Toggle TeX on 7.8.2.441 and the object's bytes read back.
+
+| Accent | Type byte |
+| --- | --- |
+| `\dot` | `0x02` |
+| `\ddot` | `0x03` |
+| `\tilde` | `0x08` |
+| `\hat` | `0x09` |
+| `\vec` | `0x0B` |
+| `\bar` | `0x11` |
+| `\breve` | `0x14` |
+
+`\hat{x}` therefore serializes as `02 01 83 78 00 | 06 00 09 | 00`: a `CHAR` record carrying
+`x` (typeface 131, option `0x01`), the three-byte `EMBELL` inside it, and the one `END` that
+closes the `CHAR`. The `EMBELL` carries no `END` of its own. MathType saves that back unchanged,
+and its own MathML export reads `<mover accent='true'><mi>x</mi><mo>^</mo></mover>`.
+
+Refused with an explicit error: matrices, cases, `aligned`, any multi-row input, n-ary without
+both limits, scripts on a multi-character base (`\sin^2`), an accent over more than one
+character (`\hat{xy}` — MathType stores the mark inside a single `CHAR`), and the accents that
+come back from Toggle TeX with no `EMBELL` at all (`\acute`, `\grave`, `\check`, `\overline`,
+`\underline`). Refusal is deliberate — the writer only emits bytes it has seen MathType
 produce.
 
 ## Multi-row: `replace_mathtype_native_multiline`
@@ -127,8 +149,10 @@ drift; it needs no MathType, no Word and no document.
 | `C` | neither accepts it | tell the user the construct, then take the object over on the desktop |
 
 A `C` result carries `construct`, `reason` and `desktop` (`why`, `work`, `steps`, `needed`,
-`cheaper_fix`). Constructs seen so far: `accent`, `matrix`, `stack` (a centred `gathered`),
-`multi-alignment` (a row with several `&`), `single-row`, `no-relation`, `empty-row`,
+`cheaper_fix`). Constructs seen so far: `accent` (only the accents with no known byte form, and
+an accent over more than one character — `\hat`, `\bar`, `\vec`, `\tilde`, `\dot`, `\ddot` and
+`\breve` over a single character are written natively now), `matrix`, `stack` (a centred
+`gathered`), `multi-alignment` (a row with several `&`), `single-row`, `no-relation`, `empty-row`,
 `nested-environment`, `malformed`, `other`.
 
 Four of those are the shape of the source, not a MathType limitation — an empty row, no relation

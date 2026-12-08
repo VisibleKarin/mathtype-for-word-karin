@@ -19,8 +19,14 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(report["tier"], mtef_tier.TIER_MULTI)
         self.assertEqual(report["rows"], ["x= 1", "= 2"])
 
-    def test_accent_is_tier_c_and_says_why(self):
-        report = mtef_tier.classify(r"\hat{x}=1")
+    def test_measured_accents_are_tier_a(self):
+        for tex in (r"\hat{x}=1", r"\bar{y}", r"\vec{v}", r"\tilde{n}", r"\dot{q}",
+                    r"\ddot{x}", r"\breve{a}"):
+            report = mtef_tier.classify(tex)
+            self.assertEqual(report["tier"], mtef_tier.TIER_SINGLE, tex)
+
+    def test_accent_with_no_known_byte_form_is_tier_c_and_says_why(self):
+        report = mtef_tier.classify(r"\acute{x}=1")
         self.assertEqual(report["tier"], mtef_tier.TIER_DESKTOP)
         self.assertEqual(report["construct"], "accent")
         self.assertIn("EMBELL", report["reason"])
@@ -42,9 +48,14 @@ class ClassifyTests(unittest.TestCase):
                          "multi-alignment")
 
     def test_accent_inside_a_row_is_reported_as_the_accent(self):
-        report = mtef_tier.classify(r"\begin{aligned} \hat{x} &= 1 \\ &= 2 \end{aligned}")
+        report = mtef_tier.classify(r"\begin{aligned} \acute{x} &= 1 \\ &= 2 \end{aligned}")
         self.assertEqual(report["construct"], "accent")
         self.assertIn("row 1", report["reason"])
+
+    def test_accent_over_a_group_is_the_accent_construct(self):
+        report = mtef_tier.classify(r"\hat{x y}")
+        self.assertEqual(report["tier"], mtef_tier.TIER_DESKTOP)
+        self.assertEqual(report["construct"], "accent")
 
     def test_source_shape_problems_do_not_demand_the_desktop(self):
         for tex in (r"a=b \\ \\ =c", r"a+b \\ c+d"):
@@ -53,7 +64,7 @@ class ClassifyTests(unittest.TestCase):
             self.assertEqual(desktop["cheaper_fix"], "fix the TeX shape in the source")
 
     def test_every_desktop_report_carries_three_or_more_steps(self):
-        report = mtef_tier.classify(r"\hat{x}")
+        report = mtef_tier.classify(r"\acute{x}")
         self.assertGreaterEqual(len(report["desktop"]["steps"]), 3)
         self.assertIn("never press Cancel", " ".join(report["desktop"]["steps"]))
 
@@ -69,8 +80,7 @@ class ClassifyTests(unittest.TestCase):
 
 class RefusalPayloadTests(unittest.TestCase):
     def test_refusal_carries_tier_construct_and_desktop(self):
-        payload = mtef_tier.refusal(r"\hat{x}", "accent \\hat is not decoded yet",
-                                    index=3)
+        payload = mtef_tier.refusal(r"\acute{x}", "accent \\acute is not decoded", index=3)
         self.assertFalse(payload["ok"])
         self.assertEqual(payload["tier"], mtef_tier.TIER_DESKTOP)
         self.assertEqual(payload["construct"], "accent")

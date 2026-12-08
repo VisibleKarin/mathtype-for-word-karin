@@ -50,12 +50,57 @@ class WriterBytesTest(unittest.TestCase):
         self.assertNotIn(0x2D, operator_codes)
 
 
-class WriterRefusalTest(unittest.TestCase):
+class WriterAccentTest(unittest.TestCase):
+    """EMBELL layout and type codes, both read off objects MathType wrote itself."""
 
-    def test_accents_are_refused(self):
-        for tex in (r"\hat{x}", r"\bar{y}", r"\vec{v}"):
-            with self.assertRaises(mtef_nodes.MtefUnsupported):
+    def test_hat_layout_matches_the_harvested_object(self):
+        # MathType wrote: CHAR(0x02, options 0x01, typeface 0x83, code 0x0078), then the
+        # three-byte EMBELL record 0x06 0x00 0x09, then the END that closes the CHAR.
+        body = mtef_nodes.build_equation_mtef(r"\hat{x}")[len(mtef_nodes.mtef_prefix()):]
+        self.assertTrue(body.startswith(bytes.fromhex("0100")))
+        self.assertIn(bytes.fromhex("0201837800060009"), body)
+        self.assertTrue(body.endswith(bytes.fromhex("060009000000")))
+
+    def test_embellishment_turns_the_char_into_a_container(self):
+        records = mtef_read.read(mtef_nodes.build_equation_mtef(r"\vec{v}"))["records"]
+        char = [r for r in records if r["name"] == "CHAR"][0]
+        embell = [r for r in records if r["name"] == "EMBELL"][0]
+        self.assertEqual(char["options"], 1)
+        self.assertEqual((embell["embell_option"], embell["depth"]), (0x0B, 3))
+        self.assertEqual(char["depth"] + 1, embell["depth"])
+
+    def test_type_codes(self):
+        expected = {
+            "dot": 0x02, "ddot": 0x03, "tilde": 0x08, "hat": 0x09,
+            "vec": 0x0B, "bar": 0x11, "breve": 0x14,
+        }
+        self.assertEqual(mtef_nodes.ACCENT_CODES, expected)
+        for name, code in expected.items():
+            records = mtef_read.read(mtef_nodes.build_equation_mtef(rf"\{name}{{x}}"))["records"]
+            types = [r["embell_option"] for r in records if r["name"] == "EMBELL"]
+            self.assertEqual(types, [code], name)
+
+    def test_accent_keeps_its_scripts(self):
+        records = mtef_read.read(mtef_nodes.build_equation_mtef(r"\hat{x}^2"))["records"]
+        order = [r["name"] for r in records
+                 if r["name"] in ("CHAR", "EMBELL", "TMPL")
+                 and (r["depth"] == 2 or r["name"] == "EMBELL")]
+        self.assertEqual(order, ["CHAR", "EMBELL", "TMPL"])
+
+    def test_accent_wider_than_one_character_is_refused(self):
+        for tex in (r"\hat{xy}", r"\vec{F x}", r"\bar{\alpha\beta}"):
+            with self.assertRaises(mtef_nodes.MtefUnsupported) as caught:
                 mtef_nodes.build_equation_mtef(tex)
+            self.assertIn("single", str(caught.exception).lower())
+
+    def test_accents_mathType_stores_elsewhere_are_still_refused(self):
+        for tex in (r"\acute{x}", r"\grave{x}", r"\check{x}", r"\overline{x}", r"\underline{x}"):
+            with self.assertRaises(mtef_nodes.MtefUnsupported) as caught:
+                mtef_nodes.build_equation_mtef(tex)
+            self.assertIn("EMBELL", str(caught.exception))
+
+
+class WriterRefusalTest(unittest.TestCase):
 
     def test_nary_needs_both_limits(self):
         with self.assertRaises(mtef_nodes.MtefUnsupported):

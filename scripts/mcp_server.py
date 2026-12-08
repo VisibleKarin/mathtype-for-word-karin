@@ -406,17 +406,19 @@ for _name, _description, _properties, _required, _read_only in (
     ("replace_mathtype_native_math",
      "Replace selected existing DOCX equations with a native MathType equation built directly from a TeX subset, "
      "without Toggle TeX and without opening Office by hand. Supports fraction, radical (with or without index), "
-     "subscript/superscript, sum and integral with both limits, lim with its condition, the verified Greek letters, "
+     "subscript/superscript, sum and integral with both limits, lim with its condition, accents over a single "
+     "character (hat, bar, vec, tilde, dot, ddot, breve), the verified Greek letters, "
      "operators and relations, and upright function names. One row per equation: multi-row relation alignment and "
-     "anything outside the surface (accents, matrices, cases) are refused instead of encoded, so the caller can fall "
+     "anything outside the surface (matrices, cases, and the accents MathType stores without an EMBELL record) are "
+     "refused instead of encoded, so the caller can fall "
      "back to Toggle TeX, the native chain, or a supervised MathType session.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("replace_mathtype_native_multiline",
      "Replace selected existing DOCX equations with a native MathType multi-row block aligned on the relation signs. "
      "The plan supplies TeX rows separated by a double backslash, optionally wrapped in begin/end aligned or split; "
-     "each row goes through the single-row TeX surface, so a row may carry a fraction, radical, scripts, sum/integral "
-     "or lim. MathType gets one PILE with relation alignment, which is why the equals signs line up instead of the "
+     "each row goes through the single-row TeX surface, so a row may carry a fraction, radical, scripts, sum/integral, "
+     "lim, or an accent. MathType gets one PILE with relation alignment, which is why the equals signs line up instead of the "
      "rows being centred like array cells. Centred stacks, several alignment points, matrices and cases are refused.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),

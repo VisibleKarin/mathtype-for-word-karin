@@ -994,8 +994,9 @@ def beside_equations(input_path, output_path, manifest_path, overwrite=False, br
     """Render a correct object beside each target, verify it, and only then remove the target.
 
     This is the route for a formula no writer will build: the TeX goes through Toggle TeX exactly
-    as an ordinary render would, so MathType's own translator is what produces accents, matrices and
-    anything else outside the native surface. The difference from an ordinary render is the
+    as an ordinary render would, so MathType's own translator is what produces matrices, cases, the
+    accents that carry no EMBELL record, and anything else outside the native surface. The difference
+    from an ordinary render is the
     position - the marker sits in the run right after the object being replaced - and the last
     step, which removes the original only after the new object has passed the readback.
 

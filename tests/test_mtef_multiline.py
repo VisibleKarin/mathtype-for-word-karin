@@ -93,7 +93,7 @@ class BuildTests(unittest.TestCase):
 
     def test_unsupported_row_content_is_refused_with_its_row_number(self):
         with self.assertRaises(mtef_multiline.MtefUnsupported) as caught:
-            mtef_multiline.build_multiline_mtef(r"a=b \\ \hat{x}=c", 10.5)
+            mtef_multiline.build_multiline_mtef(r"a=b \\ \overline{x}=c", 10.5)
         self.assertIn("row 2", str(caught.exception))
 
     def test_full_size_must_be_in_range(self):
