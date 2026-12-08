@@ -275,6 +275,37 @@ class BesidePlanTests(unittest.TestCase):
         self.assertEqual(equation["marker"], "{{MATH:beside_1}}")
         self.assertEqual(seen["manifest"]["numbering"], "preserve")
 
+    def test_two_targets_get_one_marker_each_and_the_plan_order_does_not_move_them(self):
+        seen = {}
+
+        def bridge(action, arguments, timeout=None):
+            if action == "check-manifest":
+                return {"ok": True, "action": action,
+                        "manifest": normalised_manifest(arguments["manifest_path"])}
+            seen["input"] = arguments["input_path"]
+            seen["manifest"] = json.loads(Path(arguments["manifest_path"]).read_text(encoding="utf-8"))
+            return {"ok": False, "action": action, "error": "stop here"}
+
+        second = self.package.objects[1]
+        operations = [{"target": {"index": index, "native_sha256": row["native_sha256"]},
+                       "tex": tex, "full_size_pt": "match_context"}
+                      for index, row, tex in ((2, second, "y=2"), (1, self.row, r"\hat{x}=1"))]
+        payload = {"schema_version": 1, "source_sha256": self.package.digest, "operations": operations}
+        path = self.root / "two.json"
+        path.write_text(json.dumps(payload), encoding="utf-8")
+        local.beside_equations(str(self.source), str(self.output), str(path), bridge=bridge)
+
+        raw = local.Package(Path(seen["input"])).data[local.MAIN].decode("utf-8")
+        self.assertEqual(raw.count("{{MATH:beside_"), 2)
+        first_marker = raw.index("{{MATH:beside_1}}")
+        second_marker = raw.index("{{MATH:beside_2}}")
+        # Target 2 was listed first in the plan; it must still land after object 2, not after object 1.
+        self.assertLess(raw.index('ObjectID="identity1"'), first_marker)
+        self.assertLess(first_marker, raw.index('ObjectID="identity2"'))
+        self.assertLess(raw.index('ObjectID="identity2"'), second_marker)
+        self.assertEqual([equation["marker"] for equation in seen["manifest"]["equations"]],
+                         ["{{MATH:beside_1}}", "{{MATH:beside_2}}"])
+
 
 if __name__ == "__main__":
     unittest.main()
