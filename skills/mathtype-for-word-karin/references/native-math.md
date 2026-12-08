@@ -157,9 +157,13 @@ What blocks the removal, and what only warns:
 | TeX annotation differs | no | MathType may rewrite `\frac12` as `\frac{1}{2}`; recorded as a warning |
 | Full size differs by > 0.6 pt | no | a layout question, not a broken equation |
 
-Two consequences worth stating plainly. The removed object's OLE part stays in the package as an
-unreferenced relationship — Word ignores it, the visible document is unaffected, and the file grows by
-the size of the old equation. And coverage still stops where Toggle TeX stops: this route reaches the
+Two consequences worth stating plainly. The removed object leaves nothing behind: its OLE part and
+preview leave the package together with the two relationships that pointed at them, because dropping
+the part alone would leave a relationship aimed at a missing file, which is what actually breaks a
+package. A part that another object or another part still uses stays, since breaking a live object
+costs more than the kilobytes it saves. Measured on the accent case: `oleObject1.bin` (3584 B) and
+`image1.wmf` (974 B) left the archive, the file went from 29087 B to 25353 B, and Word reopened the
+result reporting one object. And coverage still stops where Toggle TeX stops: this route reaches the
 constructs MathType itself can translate, which is most of `C` but not the commands in
 [troubleshooting.md](troubleshooting.md#tex-that-toggle-tex-does-not-translate).
 

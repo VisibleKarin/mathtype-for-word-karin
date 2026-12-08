@@ -81,6 +81,34 @@ def remove_object(doc, node):
         run.parentNode.removeChild(run)
 
 
+def orphan_parts(document_xml: str, owners: dict, data: dict, names,
+                 owner_part: str = "word/document.xml") -> dict:
+    """Relationships and package parts that only the removed objects referenced.
+
+    Removing the ``w:object`` leaves its OLE part and preview behind: nothing in the document
+    points at them any more, but the relationship still does, so Word keeps a copy of every
+    equation the edit replaced. Both go together - dropping the part alone would leave a
+    relationship pointing at a missing file, which is what actually breaks a package.
+
+    A part is dropped only when exactly one relationship points at it and that relationship's id
+    no longer appears in the document. A preview shared with another object, or a part some other
+    part also references, is left alone: breaking a live object costs more than the kilobytes.
+    """
+    relationships, parts = [], []
+    for name in names:
+        if not name or name not in data:
+            continue
+        references = owners.get(name) or []
+        if len(references) != 1:
+            continue
+        owner, rel_id, _uses = references[0]
+        if owner != owner_part or '"' + rel_id + '"' in document_xml:
+            continue
+        relationships.append(rel_id)
+        parts.append(name)
+    return {"relationships": relationships, "parts": parts}
+
+
 def describe(payload: bytes) -> dict:
     """What the saved object says about itself; raises ``mtef_read.MtefError`` if it will not parse."""
     info = mtef_read.read(payload)

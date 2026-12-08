@@ -955,8 +955,8 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
         return _publish(source, output_path, pairs, overwrite, evidence)
 
 
-def _write_package(source, output, changes, overwrite=False):
-    """Write the package with replaced parts; nothing else in the archive changes."""
+def _write_package(source, output, changes, drop=(), overwrite=False):
+    """Write the package with replaced parts; dropped parts leave the archive, nothing else moves."""
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = None
     try:
@@ -964,6 +964,8 @@ def _write_package(source, output, changes, overwrite=False):
             temp = Path(f.name)
         with zipfile.ZipFile(temp, "w") as zip_file:
             for info in source.infos:
+                if info.filename in drop:
+                    continue
                 zip_file.writestr(copy.copy(info), changes.get(info.filename, source.data[info.filename]))
         if overwrite:
             os.replace(temp, output)
@@ -1108,18 +1110,35 @@ def beside_equations(input_path, output_path, manifest_path, overwrite=False, br
                              "tex_annotation": outcome["info"]["tex"],
                              "saved_native_sha256": new["native_sha256"]})
 
-        # 4. Only now: drop the originals and publish.
+        # 4. Only now: drop the originals, their now-unreferenced OLE parts, and publish.
         changes_doc = built.docs[MAIN]
+        removed_rows = []
         for position, (target, _) in enumerate(jobs):
-            mtef_beside.remove_object(changes_doc, by_index[(MAIN, target["index"] + position)]["_node"])
-        _write_package(built, _output_path(source, output_path, overwrite),
-                       {MAIN: changes_doc.toxml(encoding="utf-8")}, overwrite)
+            removed = by_index[(MAIN, target["index"] + position)]
+            removed_rows.append(removed)
+            mtef_beside.remove_object(changes_doc, removed["_node"])
+        changes = {MAIN: changes_doc.toxml(encoding="utf-8")}
+        orphans = mtef_beside.orphan_parts(
+            changes[MAIN].decode("utf-8"), built.owners, built.data,
+            [name for row in removed_rows for name in (row["embedding"], row["preview"])], MAIN)
+        if orphans["relationships"]:
+            rels_name = "word/_rels/document.xml.rels"
+            rels_doc = xml(built.data[rels_name])
+            for rel in list(rels_doc.getElementsByTagNameNS(REL, "Relationship")):
+                if rel.getAttribute("Id") in orphans["relationships"]:
+                    rel.parentNode.removeChild(rel)
+            changes[rels_name] = rels_doc.toxml(encoding="utf-8")
+        _write_package(built, _output_path(source, output_path, overwrite), changes,
+                       orphans["parts"], overwrite)
 
         final = Package(output_path)
         if len(final.objects) != len(source.objects):
             raise ValueError("Saved package lost or added equations.")
         if b"{{MATH:beside_" in final.data[MAIN]:
             raise ValueError("A beside marker survived the render.")
+        for name in orphans["parts"]:
+            if name in final.data:
+                raise ValueError(f"An unreferenced part survived the cleanup: {name}")
         for position, (target, _) in enumerate(jobs):
             row = next(r for r in final.objects if (r["part"], r["index"]) == (MAIN, target["index"]))
             if row["native_sha256"] != evidence[position]["saved_native_sha256"]:
@@ -1127,12 +1146,15 @@ def beside_equations(input_path, output_path, manifest_path, overwrite=False, br
         return {"ok": True, "action": "beside", "output_path": str(Path(output_path).resolve()),
                 "source_sha256": source.digest, "output_sha256": final.digest,
                 "equations_replaced": len(jobs), "source_untouched": True, "evidence": evidence,
+                "package_cleanup": {"parts_removed": orphans["parts"],
+                                    "relationships_removed": orphans["relationships"],
+                                    "kept_shared_parts": [name for row in removed_rows
+                                                          for name in (row["embedding"], row["preview"])
+                                                          if name and name not in orphans["parts"]]},
                 "validation": {"ok": True, "verified_before_removal": True,
                                "source_written_last": True, "markers_consumed": True,
                                "render_validation": rendered.get("validation")},
                 "limitations": [
-                    "The removed objects' OLE parts stay in the package as unreferenced "
-                    "relationships; Word ignores them and the visible document is unchanged.",
                     "Coverage stops where Toggle TeX stops: a command MathType keeps as red text "
                     "fails the readback instead of being accepted.",
                     "Structural readback and one-time positioning; the page render still needs a look."]}

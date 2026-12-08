@@ -102,6 +102,50 @@ class MarkerTests(unittest.TestCase):
             mtef_beside.mark_after(self.package.docs[local.MAIN], self.first["_node"], "{{MATH:beside_1}}")
 
 
+class OrphanTests(unittest.TestCase):
+    """The removed object's OLE part and preview leave the package with their relationships."""
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.path = Path(self.folder.name) / "sample.docx"
+        document(self.path)
+        self.package = local.Package(self.path)
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def test_the_removed_objects_parts_and_relationships_are_dropped(self):
+        row = self.package.objects[0]
+        mtef_beside.remove_object(self.package.docs[local.MAIN], row["_node"])
+        orphans = mtef_beside.orphan_parts(self.package.docs[local.MAIN].toxml(), self.package.owners,
+                                           self.package.data, [row["embedding"], row["preview"]],
+                                           local.MAIN)
+        self.assertEqual(orphans["parts"], [row["embedding"], row["preview"]])
+        self.assertEqual(orphans["relationships"], ["ole1", "image1"])
+
+    def test_a_part_another_object_still_uses_is_kept(self):
+        shared = Path(self.folder.name) / "shared.docx"
+        document(shared, shared=True)
+        package = local.Package(shared)
+        row = package.objects[0]
+        mtef_beside.remove_object(package.docs[local.MAIN], row["_node"])
+        orphans = mtef_beside.orphan_parts(package.docs[local.MAIN].toxml(), package.owners,
+                                           package.data, [row["embedding"], row["preview"]],
+                                           local.MAIN)
+        # media/preview1.wmf has two relationships, so it stays; the OLE part had one and goes.
+        self.assertNotIn(row["preview"], orphans["parts"])
+        self.assertEqual(orphans["parts"], [row["embedding"]])
+
+    def test_the_kept_object_relationship_is_never_dropped(self):
+        row = self.package.objects[0]
+        mtef_beside.remove_object(self.package.docs[local.MAIN], row["_node"])
+        other = self.package.objects[1]
+        orphans = mtef_beside.orphan_parts(self.package.docs[local.MAIN].toxml(), self.package.owners,
+                                           self.package.data, [other["embedding"], other["preview"]],
+                                           local.MAIN)
+        self.assertEqual(orphans, {"relationships": [], "parts": []})
+
+
 class VerdictTests(unittest.TestCase):
     def test_a_well_formed_object_passes_and_warns_that_tex_is_missing(self):
         outcome = mtef_beside.verdict(mtef_nodes.build_equation_mtef(r"\frac{x}{y}", 10.5), r"\frac{x}{y}")
