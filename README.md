@@ -37,6 +37,23 @@ The comparison below uses the original skill **1.4.3** as its baseline. Source p
 
 8. **Reduce clipboard interference during internal-size work.** The improved Word internal-size route does not write to the clipboard. This is not a guarantee for every MathType operation: the inherited PowerPoint equation-transfer route still uses the shared Windows clipboard and can overwrite copied content. Hidden windows do not isolate it.
 
+### Native equation writing (added 2026-12-08)
+
+Everything above covers a fork that could **convert, replace and re-size** equations MathType had already produced. The work of 2026-12-08 adds the opposite direction: **composing an equation from reviewed TeX**, without going through Toggle TeX and without the MathType UI, plus a static answer to "which route will work for this formula".
+
+| Aspect | Original skill 1.4.3, and this fork before 2026-12-08 | This fork now |
+|---|---|---|
+| Producing a new equation | Only Toggle TeX: whatever MathType's translator cannot read is kept as red text | A native byte writer for a documented TeX subset, and multi-row blocks as one native `PILE` |
+| Choosing a route | Implicit; a render that reported success was assumed to be correct | `classify_mathtype_tex` dry-runs both writers and returns tier `A` (single row), `B` (multi-row) or `C` (neither), naming the refused construct before any Office session |
+| Multi-row alignment | `array{rcl}` as a TeX-compatible approximation whose relation alignment is not native | `align_a=4` `PILE` written directly, so equals signs align because the structure says so; `\begin{gathered}` becomes a centred `PILE` (`align_a=2`) |
+| Checking a saved object | Objects, markers and fields are validated; the saved equation's internals are not compared with its TeX | `diagnose_mathtype_equations` reads each saved object without Office and reports `ok` / `degraded` / `unreadable` with an advisory `suggested_channel` |
+| Constructs no writer covers | Report the limitation, or take over the desktop | `replace_mathtype_equation_beside` lets MathType build the replacement next to the original, verifies it, and only then removes the original — including its OLE part, preview and relationships |
+| Accents | Word characters where possible, otherwise a supervised MathType session | Seven accents (`\hat \bar \vec \tilde \dot \ddot \breve`) written as `EMBELL` records inside the character |
+| Bold and roman | Manual styling; `\bm` was known to be untranslatable by Toggle TeX | `\mathbf`, `\boldsymbol`, `\bm` as typeface 135 and `\mathrm` as typeface 129, so bold italic is written directly and `\bm` is reachable |
+| Tools | 15 | 20 — the five new ones are `replace_mathtype_native_math`, `replace_mathtype_native_multiline`, `replace_mathtype_equation_beside`, `classify_mathtype_tex`, `diagnose_mathtype_equations` |
+
+The channels are tried in a fixed order — established routes first (Toggle TeX, donor replacement, Word characters), then the native single-row writer, then placeholder-then-bytes, then beside placement, then a desktop session — and only move on when the previous route fails its own check. Structure checks are advisory: they report, they never refuse a render on the user's behalf. The contract, the covered TeX surface and every refusal are in [native-math.md](skills/mathtype-for-word-karin/references/native-math.md); how MathType stores an equation, the measurements behind each decision, the wrong turns and the verification runs are in [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md); what is deliberately still missing is in [docs/open-items.md](docs/open-items.md).
+
 Illustrated explanations are planned for the future. The [inline-character boundary](skills/mathtype-for-word-karin/references/inline-representation.md) explains the accent case. Detailed inputs and limits are in the [workflow](skills/mathtype-for-word-karin/references/workflow-and-schema.md) and [local-edit guide](skills/mathtype-for-word-karin/references/local-equation-edits.md).
 
 ### Credits and caution
@@ -83,6 +100,23 @@ These changes were implemented **with Codex assistance** and remain experimental
 7. **补充首次使用检查。** 原版已检查 Word／MathType 基础依赖；本版在处理内部字号前，进一步检查本机 SDK、辅助进程位数、所需接口和实际连接。直接采用已验证的原生 SDK 路线，避免先走本机曾失败的旧 VBA／WLL 格式化链路，并在编辑文档前报告具体失败阶段。这不等于已查明旧宏初始化失败的根因。
 
 8. **减少内部字号处理的剪贴板干扰。** 改进后的 Word 内部字号处理不再写入剪贴板，但这不代表所有 MathType 操作均已隔离。原有 PowerPoint 公式转移流程仍会使用 Windows 共享剪贴板，可能覆盖你复制的内容；隐藏窗口不能避免这种影响。
+
+### 原生公式写入（2026-12-08 新增）
+
+以上内容覆盖的是一个只能**转换、替换、改字号**已有 MathType 公式的 fork。2026-12-08 的工作补上了反方向：**按经核对的 TeX 自己造出一个公式**，不经过 Toggle TeX，也不打开 MathType 界面；同时把"这条公式走哪条路能成"变成可以静态回答的问题。
+
+| 对比项 | 原 skill 1.4.3 及本 fork 在 2026-12-08 之前 | 本 fork 现在 |
+|---|---|---|
+| 凭空生成公式 | 只能靠 Toggle TeX：MathType 翻译不了的命令会留成红字 | 对一份有明确边界的 TeX 子集直接写原生字节；多行公式写成一份原生 `PILE` |
+| 选择通道 | 隐式：渲染报告成功就默认结果正确 | `classify_mathtype_tex` 对两个写入器做空跑，返回 `A`（单行）、`B`（多行）或 `C`（都不接），并在开 Office 之前点名被拒的构造 |
+| 多行对齐 | `array{rcl}` 只是 TeX 兼容的近似，关系符对齐并非原生 | 直接写 `align_a=4` 的 `PILE`，等号对齐是结构本身决定的；`\begin{gathered}` 写成居中 `PILE`（`align_a=2`） |
+| 检查已存对象 | 校验对象、标记和字段，但不把已存公式的内部与它的 TeX 对照 | `diagnose_mathtype_equations` 不开 Office 读出每个对象的真实结构，给出 `ok` / `degraded` / `unreadable` 与建议通道 |
+| 写入器不接的构造 | 报告限制，或接管桌面 | `replace_mathtype_equation_beside` 让 MathType 在原对象旁生成替换件，校验通过后才删原对象，并连带删掉它的 OLE part、预览和关系 |
+| 重音 | 能用 Word 字符就用，否则人工进 MathType | 七种重音（`\hat \bar \vec \tilde \dot \ddot \breve`）写成字符内部的 `EMBELL` 记录 |
+| 加粗与正体 | 手动设样式；已知 `\bm` 无法被 Toggle TeX 翻译 | `\mathbf`、`\boldsymbol`、`\bm` 写 typeface 135，`\mathrm` 写 typeface 129，因此粗斜体可直接写入，`\bm` 也能走原生路线 |
+| 工具数 | 15 | 20，新增的五个是 `replace_mathtype_native_math`、`replace_mathtype_native_multiline`、`replace_mathtype_equation_beside`、`classify_mathtype_tex`、`diagnose_mathtype_equations` |
+
+通道按固定顺序尝试：先原有路线（Toggle TeX、donor 替换、Word 字符），再一次原生单行写入、占位对象再写字节、旁置替换，最后才是桌面接管；只有上一条没通过它自己的检查才往下走。结构检查只作提示，不替调用方否决一次渲染。可用 TeX 范围与每一条拒收理由见 [native-math.md](skills/mathtype-for-word-karin/references/native-math.md)；MathType 如何存储公式、每个判断背后的实测、走过的弯路与验证记录见 [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md)；故意没做的部分见 [docs/open-items.md](docs/open-items.md)。
 
 （图片说明待未来加入）
 

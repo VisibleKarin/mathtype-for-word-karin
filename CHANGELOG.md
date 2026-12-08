@@ -8,6 +8,16 @@ All notable changes to this project are recorded here. The format follows
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
 
+### Native equation writing — 2026-12-08
+
+- Compose equations instead of only converting them. `replace_mathtype_native_math` builds MathType-native MTEF from a documented TeX subset (fraction, radical, scripts, sum/integral, `\lim`, seven accents, bold and roman style, verified Greek/operators/function names); no Toggle TeX and no Office session are needed for the structure.
+- `replace_mathtype_native_multiline` writes a multi-row block as one native `PILE`: `align_a=4` for relation alignment, `align_a=2` for `\begin{gathered}`, which Toggle TeX cannot translate at all.
+- `classify_mathtype_tex` dry-runs both writers and answers tier `A`/`B`/`C`, naming the refused construct and the hand work that replaces it, so a route is chosen before Office starts.
+- `replace_mathtype_equation_beside` builds the replacement with Toggle TeX next to the original, verifies it, and only then removes the original with its OLE part, preview and relationships. This is the tier `C` route for matrices, cases and the accents without an `EMBELL` record.
+- `diagnose_mathtype_equations` reads each saved object without Office and reports `ok`/`degraded`/`unreadable` with an advisory suggested channel; it never refuses a render.
+- Fix `mtef_beside.describe()` for objects that contain a `PILE`: it read a template-only field and raised `KeyError`, so a document that already held a multi-row equation could not take a beside replacement.
+- Document the composition channel priority in `SKILL.md`, the covered surface and refusals in `references/native-math.md`, the mechanism and evidence in `docs/native-math-implementation-261208.md`, and the deliberately unsolved gaps in `docs/open-items.md`. 238 tests pass.
+
 ### Source fidelity policy — 2026-12-04
 
 - Limit the skill to selected expressions/equations, their numbering and reference-number tokens. Preserve source appearance and surrounding prose; remove manuscript-writing advice and imposed mathematical typography rules.
