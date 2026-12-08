@@ -1,0 +1,65 @@
+# Native math: writing MathType equations without Toggle TeX
+
+`replace_mathtype_native_math` builds the MTEF 5 record chain itself and hands it to the
+installed MathType SDK, which writes the OLE object. The equation never passes through
+Toggle TeX, so there is no Word document to render, no marker to place and no clipboard.
+
+## When to use it
+
+- A single-row formula inside the covered surface, replacing an existing object that
+  `inspect_mathtype_equations` already reported (the plan needs `part`, `index` and
+  `native_sha256`).
+- A batch of such replacements in one document — the plan is a list of operations and each
+  target is verified independently.
+
+Use Toggle TeX instead when the formula needs a construct the surface refuses (accents,
+matrices, cases, fences that must stretch), and `replace_mathtype_native_chain` when the
+formula is a multi-row calculation whose `=` signs must be relation-aligned.
+
+## Covered surface
+
+| Construct | TeX | MTEF |
+| --- | --- | --- |
+| fraction | `\frac{a}{b}` | `TMPL` 11 |
+| radical | `\sqrt{x}`, `\sqrt[3]{x}` | `TMPL` 10, variation `0x01` only when an index is present |
+| sub / sup / both | `x_1`, `x^2`, `x_1^2` | `TMPL` 27 / 28 / 29 |
+| sum, integral | `\sum_{i=1}^{n} i`, `\int_0^1 x dx` | `TMPL` 16 / 15, variation `0x70` / `0x31` |
+| limit | `\lim_{x \to 0}` | `TMPL` 23, variation `0x10` |
+| Greek | `\alpha \beta \gamma \theta \lambda \pi \Delta` | typeface 132 / 133 |
+| operators, relations | `+ - = \pm \times \cdot \to \infty \ge \le \ne \approx` | typeface 134 with a Symbol-font slot byte |
+| upright functions | `\sin \cos \tan \cot \log \ln \exp \max \min` | typeface 130, option `0x02` on the first letter |
+
+Refused with an explicit error: accents (`\hat`, `\bar`, `\vec`, `\tilde`, `\dot`), matrices,
+cases, `aligned`, any multi-row input, n-ary without both limits, scripts on a multi-character
+base (`\sin^2`). Refusal is deliberate — the writer only emits bytes it has seen MathType
+produce.
+
+## How the surface was established
+
+1. MathType 7.8.2.441 was asked to render 30 constructs through Toggle TeX, one document each,
+   and every successful object was read back record by record into
+   `构造模板采集-261208/mtef-template-library.json`.
+2. `scripts/mtef_nodes.py` reproduces those chains; `scripts/mtef_read.py` walks a saved object
+   the same way the bridge does (variable-length preference records included, never a fixed
+   offset).
+3. Offline check: all 26 comparable harvested constructs rebuild to an identical structure,
+   variation bytes included.
+4. Live check: 11 formulas were written into a real object, saved by MathType, and compared
+   again. MathType's own MathML export was read for every case, e.g.
+   `\frac{x^2+1}{\sqrt{3}}` came back as `mfrac(msup(x,2)+1, msqrt(3))`.
+
+## Two normalizations on readback
+
+- `MathType` opens a saved object with a redundant `FULL` prologue record; it is ignored.
+- On save, MathType sometimes drops a slot separator (`SUB`) — seen on a radical without an
+  index and on n-ary templates whose limits are full. Slot content is unchanged, so a second
+  comparison pass without separators is allowed and the evidence records which pass matched.
+
+## Operating notes
+
+- `full_size_pt` is required in practice: `match_context` needs neighbouring body text, and a
+  document whose only object is the equation has none, so the worker refuses to guess.
+- Size, structure and native hash are asserted after the save; a mismatch fails the run instead
+  of publishing.
+- The bridge needs `HKCU\Software\Design Science\DSMT7\WordCommands` to exist (an empty key is
+  enough) on hosts where MathType was reinstalled.
