@@ -420,6 +420,16 @@ for _name, _description, _properties, _required, _read_only in (
      "rows being centred like array cells. Centred stacks, several alignment points, matrices and cases are refused.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
+    ("replace_mathtype_equation_beside",
+     "Replace existing DOCX equations with a correct object built beside them and verified before the original is "
+     "removed. Toggle TeX renders the replacement in the run right after the target, so accents, matrices and "
+     "anything else outside the native writers can be produced; the original is dropped only when the new object "
+     "parses, kept no untranslated command as red text, drew no replacement diamond and is not empty. The source "
+     "file is never written, so a refused render leaves the equation exactly as it was - that is why this goes "
+     "beside instead of editing the object in place, where a stray keystroke is unrecoverable. Size follows the "
+     "paragraph, so full_size_pt must be match_context.",
+     {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
+      "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("classify_mathtype_tex",
      "Decide which composition tier a formula belongs to without MathType, Word or a document. A means the "
      "single-row native writer accepts the TeX as it is, B means only the multi-row writer does, and C means no "
@@ -453,6 +463,10 @@ def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
             return mathtype_local.replace_equations(arguments["input_path"], arguments["output_path"],
                                                     arguments["manifest_path"], arguments["donor_path"],
                                                     bool(arguments.get("overwrite")))
+        if name == "replace_mathtype_equation_beside":
+            return mathtype_local.beside_equations(arguments["input_path"], arguments["output_path"],
+                                                   arguments["manifest_path"], bool(arguments.get("overwrite")),
+                                                   bridge=_invoke_bridge)
         refusal = _refuse_during_render_job("format-native")
         if refusal:
             return refusal
@@ -1053,7 +1067,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
              "probe_mathtype_word": _probe_word, "classify_mathtype_tex": _classify_tex}
     for tool_name in ("inspect_mathtype_equations", "diagnose_mathtype_equations", "format_mathtype_equations",
                       "replace_mathtype_equations", "replace_mathtype_native_chain", "replace_mathtype_native_math",
-                      "replace_mathtype_native_multiline"):
+                      "replace_mathtype_native_multiline", "replace_mathtype_equation_beside"):
         local[tool_name] = lambda args, name=tool_name: _local_equations(name, args)
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")

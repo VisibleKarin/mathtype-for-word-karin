@@ -24,6 +24,7 @@ from urllib.parse import unquote
 from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
 from mtef_multiline import build_multiline_mtef, row_texts
 from mtef_nodes import MtefUnsupported, build_equation_mtef
+import mtef_beside
 import mtef_diagnose
 import mtef_read
 import mtef_tier
@@ -954,10 +955,193 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
         return _publish(source, output_path, pairs, overwrite, evidence)
 
 
+def _write_package(source, output, changes, overwrite=False):
+    """Write the package with replaced parts; nothing else in the archive changes."""
+    output.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=output.parent, suffix=".docx", delete=False) as f:
+            temp = Path(f.name)
+        with zipfile.ZipFile(temp, "w") as zip_file:
+            for info in source.infos:
+                zip_file.writestr(copy.copy(info), changes.get(info.filename, source.data[info.filename]))
+        if overwrite:
+            os.replace(temp, output)
+        else:
+            # Windows rename refuses an existing destination, including one created during processing.
+            if os.name == "nt":
+                os.rename(temp, output)
+            else:
+                os.link(temp, output)
+                temp.unlink()
+        temp = None
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
+def _paragraph(node):
+    while node is not None and not (node.namespaceURI == W and node.localName == "p"):
+        node = node.parentNode
+    return node
+
+
+def beside_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
+    """Render a correct object beside each target, verify it, and only then remove the target.
+
+    This is the route for a formula no writer will build: the TeX goes through Toggle TeX exactly
+    as an ordinary render would, so MathType's own translator is what produces accents, matrices and
+    anything else outside the native surface. The difference from an ordinary render is the
+    position - the marker sits in the run right after the object being replaced - and the last
+    step, which removes the original only after the new object has passed the readback.
+
+    The source file is never written: marking, rendering and removal all happen on copies, so a
+    refused render leaves the equation exactly as it was. That is the whole point of going beside
+    instead of editing in place - an in-place session has no undo at the file level.
+    """
+    source = Package(input_path)
+    _output_path(source, output_path, overwrite)
+    plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
+    if not isinstance(plan, dict) or plan.get("schema_version") != 1:
+        raise ValueError("Beside plan requires schema_version 1.")
+    if plan.get("source_sha256") != source.digest:
+        raise ValueError("Source SHA-256 changed; inspect and review the beside plan again.")
+
+    operations = plan.get("operations")
+    if not isinstance(operations, list) or not operations:
+        raise ValueError("Beside plan needs a nonempty operations array.")
+    jobs = []
+    seen = set()
+    for op in operations:
+        if not isinstance(op, dict) or set(op) != {"target", "tex", "full_size_pt"}:
+            raise ValueError("Beside operations require exactly target, tex and full_size_pt.")
+        if op["full_size_pt"] != "match_context":
+            raise ValueError("Beside placement takes its size from the paragraph it joins; "
+                             "full_size_pt must be match_context.")
+        tex = op["tex"]
+        if not isinstance(tex, str) or not tex.strip() or any(char in tex for char in "\r\n"):
+            raise ValueError("Beside tex must be one nonempty line.")
+        target = source.target(op["target"])
+        if target["part"] != MAIN:
+            raise ValueError("Beside placement supports main-document inline equations only.")
+        if target["index"] in seen:
+            raise ValueError("Duplicate beside target.")
+        seen.add(target["index"])
+        jobs.append((target, tex))
+    jobs.sort(key=lambda job: job[0]["index"])
+
+    with tempfile.TemporaryDirectory(prefix="mathtype-beside-") as folder:
+        work = Path(folder)
+        # 1. One marker per target, in the run right after the object it will replace.
+        marked = work / "marked.docx"
+        document = source.docs[MAIN]
+        for target, _ in jobs:
+            mtef_beside.mark_after(document, target["_node"], mtef_beside.marker_text(target["index"]))
+        _write_package(source, marked, {MAIN: document.toxml(encoding="utf-8")})
+
+        # 2. The ordinary render route builds the object where the marker sits.
+        manifest = {"schema_version": 1, "numbering": "preserve", "expected_remaining_omml": 0,
+                    "exact_line_spacing": "keep", "references": [], "external_targets": [],
+                    "equations": [{"id": f"beside_{target['index']}",
+                                   "marker": mtef_beside.marker_text(target["index"]),
+                                   "tex": tex, "layout": "inline", "numbered": False,
+                                   "break_before": "none"} for target, tex in jobs]}
+        manifest_file = work / "render.json"
+        manifest_file.write_text(json.dumps(manifest, ensure_ascii=True), encoding="utf-8")
+        carrier = work / "carrier.docx"
+
+        import mathtype_batch
+        if bridge is None:
+            import mcp_server
+            mathtype_batch.refuse_concurrent_job()
+            bridge = mcp_server._invoke_bridge
+        rendered = mathtype_batch.render(str(marked), str(carrier), str(manifest_file),
+                                         bridge=bridge, resume=False)
+        if not rendered.get("ok"):
+            return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
+                    "source_untouched": True, "render": rendered,
+                    "next": "Nothing was removed and the source was not written: the render runs on a "
+                            "copy. Rewrite the TeX, or take the object over by hand."}
+
+        # 3. Read both objects back before anything is removed.
+        built = Package(carrier)
+        by_index = {(row["part"], row["index"]): row for row in built.objects}
+        evidence = []
+        for position, (target, tex) in enumerate(jobs):
+            # Each marker becomes one object right after the object it followed, so a target at
+            # index i moves to i + position and its replacement lands at i + position + 1.
+            old_index = target["index"] + position
+            old = by_index.get((MAIN, old_index))
+            new = by_index.get((MAIN, old_index + 1))
+            if old is None or old["native_sha256"] != target["native_sha256"]:
+                return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
+                        "source_untouched": True, "index": target["index"],
+                        "error": "The original object changed during rendering; nothing was removed."}
+            if new is None:
+                return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
+                        "source_untouched": True, "index": target["index"],
+                        "error": "Toggle TeX created no object beside the target; nothing was removed."}
+            if _paragraph(new["_node"]) is not _paragraph(old["_node"]):
+                return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
+                        "source_untouched": True, "index": target["index"],
+                        "error": "The new object is not in the target's paragraph; nothing was removed."}
+
+            saved = mtef(built.data[new["embedding"]])
+            try:
+                expected_size = native_preferences(mtef(built.data[old["embedding"]]))[0]
+            except (ValueError, struct.error, IndexError):
+                expected_size = None
+            actual_size = native_preferences(saved)[0]
+            outcome = mtef_beside.verdict(saved, tex, expected_size, actual_size)
+            if not outcome["ok"]:
+                failed = [check for check in outcome["checks"] if check["blocking"] and not check["ok"]]
+                return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
+                        "source_untouched": True, "index": target["index"], "tex": tex,
+                        "checks": outcome["checks"], "warnings": outcome["warnings"],
+                        "error": "The new object failed the readback: "
+                                 + "; ".join(f"{check['check']} ({check['detail']})" for check in failed),
+                        "next": "Nothing was removed. The original equation is still exactly as it was."}
+            evidence.append({"index": target["index"], "tex": tex, "beside_index": old_index + 1,
+                             "saved_full_size_pt": actual_size, "original_full_size_pt": expected_size,
+                             "structure_readback": "mtef_records", "checks": outcome["checks"],
+                             "warnings": outcome["warnings"],
+                             "tex_annotation": outcome["info"]["tex"],
+                             "saved_native_sha256": new["native_sha256"]})
+
+        # 4. Only now: drop the originals and publish.
+        changes_doc = built.docs[MAIN]
+        for position, (target, _) in enumerate(jobs):
+            mtef_beside.remove_object(changes_doc, by_index[(MAIN, target["index"] + position)]["_node"])
+        _write_package(built, _output_path(source, output_path, overwrite),
+                       {MAIN: changes_doc.toxml(encoding="utf-8")}, overwrite)
+
+        final = Package(output_path)
+        if len(final.objects) != len(source.objects):
+            raise ValueError("Saved package lost or added equations.")
+        if b"{{MATH:beside_" in final.data[MAIN]:
+            raise ValueError("A beside marker survived the render.")
+        for position, (target, _) in enumerate(jobs):
+            row = next(r for r in final.objects if (r["part"], r["index"]) == (MAIN, target["index"]))
+            if row["native_sha256"] != evidence[position]["saved_native_sha256"]:
+                raise ValueError(f"Equation #{target['index']} does not hold the verified object.")
+        return {"ok": True, "action": "beside", "output_path": str(Path(output_path).resolve()),
+                "source_sha256": source.digest, "output_sha256": final.digest,
+                "equations_replaced": len(jobs), "source_untouched": True, "evidence": evidence,
+                "validation": {"ok": True, "verified_before_removal": True,
+                               "source_written_last": True, "markers_consumed": True,
+                               "render_validation": rendered.get("validation")},
+                "limitations": [
+                    "The removed objects' OLE parts stay in the package as unreferenced "
+                    "relationships; Word ignores them and the visible document is unchanged.",
+                    "Coverage stops where Toggle TeX stops: a command MathType keeps as red text "
+                    "fails the readback instead of being accepted.",
+                    "Structural readback and one-time positioning; the page render still needs a look."]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("inspect", "diagnose", "format", "replace", "native-chain",
-                                           "native-math", "native-multiline"))
+                                           "native-math", "native-multiline", "beside"))
     parser.add_argument("--input", required=True)
     parser.add_argument("--output")
     parser.add_argument("--manifest")
@@ -979,6 +1163,8 @@ def main():
             result = native_math_equations(args.input, args.output, args.manifest, args.overwrite)
         elif args.action == "native-multiline":
             result = native_multiline_equations(args.input, args.output, args.manifest, args.overwrite)
+        elif args.action == "beside":
+            result = beside_equations(args.input, args.output, args.manifest, args.overwrite)
         elif not args.donor:
             raise ValueError("replace requires --donor.")
         else:

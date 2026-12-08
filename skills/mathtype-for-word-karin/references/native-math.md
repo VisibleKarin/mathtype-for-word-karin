@@ -123,6 +123,46 @@ Both writers return this same payload instead of a bare error string when they r
 operation, with the target `index` included, so a caller never has to parse an error message to
 find out which equation and which construct blocked the plan.
 
+## Beside placement: `replace_mathtype_equation_beside`
+
+Tier `C` is where the byte writers stop, not where MathType stops. This route lets MathType build the
+replacement and keeps the original until that replacement has been checked:
+
+1. A marker run is inserted in the run right after the target object, cloning that run's properties
+   and dropping only its `w:position` — the object Word builds there therefore inherits the size and
+   font of the equation being replaced, and computes its own baseline.
+2. The ordinary render route turns the marker into a real `Equation.DSMT4` object from the plan's
+   TeX, so accents, matrices, cases and every other construct Toggle TeX understands are available.
+3. Only after that object passes the readback is the original removed, as an XML edit.
+
+Measured on MathType 7.8.2.441 (2026-12-08), one document each, source file never written:
+
+| Original object | Plan TeX | Result |
+| --- | --- | --- |
+| `\frac{a+b}{2}` | `\hat{x}=1` | 1 object, 20 records, one `EMBELL`, TeX annotation `\hat{x}=1`, size 12.0 pt kept |
+| `\frac{a+b}{2}` | `\begin{matrix}a&b\\c&d\end{matrix}` | 1 object, 35 records, one `MATRIX`, size 12.0 pt kept |
+| `\frac{a+b}{2}` | `\bm{x}=1` | refused before removal: render validation named `\bm` as red text |
+
+In both successful cases the render's validation saw **two** objects in the carrier — the original and
+the new one side by side — which is the placement itself, and the published file held one.
+
+What blocks the removal, and what only warns:
+
+| Check | Blocks | Why |
+| --- | --- | --- |
+| `mtef_parses` | yes | an unreadable stream is not a formula |
+| `no_untranslated_tex` | yes | red text means MathType kept a command it could not translate |
+| `no_replacement_glyph` | yes | a diamond is a substituted glyph, not the requested symbol |
+| `not_empty` | yes | an object with no characters replaces a formula with nothing |
+| TeX annotation differs | no | MathType may rewrite `\frac12` as `\frac{1}{2}`; recorded as a warning |
+| Full size differs by > 0.6 pt | no | a layout question, not a broken equation |
+
+Two consequences worth stating plainly. The removed object's OLE part stays in the package as an
+unreferenced relationship — Word ignores it, the visible document is unaffected, and the file grows by
+the size of the old equation. And coverage still stops where Toggle TeX stops: this route reaches the
+constructs MathType itself can translate, which is most of `C` but not the commands in
+[troubleshooting.md](troubleshooting.md#tex-that-toggle-tex-does-not-translate).
+
 ## Operating notes
 
 - `full_size_pt` is required in practice: `match_context` needs neighbouring body text, and a
