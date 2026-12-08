@@ -136,6 +136,9 @@ try {
         throw "Unexpected counts for the marked draft: $($counts | ConvertTo-Json -Compress)"
     }
 
+    $installationDir = Join-Path $testDirectory 'installation-smoke'
+    & $python.Source (Join-Path $PSScriptRoot 'run-installation-smoke.py') --output-dir $installationDir
+
     [ordered]@{
         ok = $true
         input = $inputPath
@@ -146,6 +149,7 @@ try {
         batched_validation = $batchedValidation
         plain_scan = $scan
         plain_render_counts = $plainRender.validation.counts
+        installation_smoke = 'passed'
     } | ConvertTo-Json -Depth 12
 }
 finally {

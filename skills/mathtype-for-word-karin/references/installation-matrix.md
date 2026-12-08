@@ -136,7 +136,8 @@ ChatGPT cannot connect directly to this repository's local stdio command. It req
 
 1. List the skill and MCP tool set in the host.
 2. Call `probe_mathtype_word` and `probe_mathtype_powerpoint`.
-3. Run the repository's Chinese and English DOCX/PPTX fixtures from `evals/fixtures`.
-4. Validate every output and require `ok: true`.
-5. Open the DOCX in Word and confirm that double-clicking the equation opens MathType and the reference navigates to the number.
-6. Open the PPTX in PowerPoint and confirm that editing the floating equation opens desktop MathType.
+3. Run the installation smoke test from the repository: `python tests/run-installation-smoke.py --output-dir <new-absolute-folder>`. It preserves six reviewed chapter-numbered donor equations and references, adds two inline unnumbered MathType objects, and requires validation `ok: true`.
+4. Run the repository's Chinese and English DOCX/PPTX fixtures from `evals/fixtures`.
+5. Validate every output and require `ok: true`.
+6. Open the DOCX in Word and confirm that double-clicking the equation opens MathType and the reference navigates to the number.
+7. Open the PPTX in PowerPoint and confirm that editing the floating equation opens desktop MathType.

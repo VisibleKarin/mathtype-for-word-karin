@@ -82,6 +82,7 @@ class McpProtocolTests(unittest.TestCase):
                 "inspect_mathtype_equations",
                 "format_mathtype_equations",
                 "replace_mathtype_equations",
+                "replace_mathtype_native_chain",
             },
         )
         for tool in tools:

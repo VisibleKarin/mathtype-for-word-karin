@@ -1,5 +1,15 @@
 # Test report
 
+## Installation smoke fixture — 2026-12-08
+
+The new installation smoke test uses a committed, self-contained DOCX fixture derived from a reviewed chapter-numbered MathType donor. The fixture keeps the donor's six native `Equation.DSMT4` objects, six `MTPlaceRef` number fields and six `GOTOBUTTON`/`REF` references; it adds one prose paragraph with two inline, unnumbered markers: `\alpha` and `x^2 + y^2 = z^2`. The manifest uses `numbering: "preserve"` and `exact_line_spacing: "keep"` so the bridge does not impose simple sequential numbering on the existing chapter labels or silently relax inherited exact line spacing.
+
+Offline fixture/manifest checks passed without Office: the ZIP is valid, six donor OLE objects and previews are present, the two markers are present, the six number and six reference fields are preserved, and no reference marker is added.
+
+The real Word/MathType smoke command was `python tests/run-installation-smoke.py --output-dir <new-absolute-folder>` and passed on the installed desktop Word/MathType host. Validation reported eight MathType objects, six native number fields, six native references, zero Word OMath objects, labels `(1-1)`, `(1-2)`, `(1-3)`, `(2-1)`, `(2-2)`, `(2-3)`, and no validation errors or warnings. The first six donor OLE native streams were byte-for-byte preserved; the two added objects were inline and unnumbered; the Word process set returned to its baseline.
+
+The test is wired into `tests/run-live-integration.ps1` for the opt-in live Office run. The committed generator `tests/create-installation-fixture.py` regenerates the fixture only from a reviewed donor; test execution itself reads the committed fixture and does not require the external donor path.
+
 ## Source fidelity and inline accents — 2026-12-04
 
 Policy update: the skill now reproduces selected source math and numbering without rewriting prose, imposing notation conventions, automatically matching body size, promoting numbers, or changing paragraph boundaries. The old academic-writing reference/wording-contract test was replaced with source-fidelity guidance and a real reference-link integrity check. Current eval prompts now preserve source text/styles and make any requested numbering explicit; the historical benchmark records are unchanged. The revised evals have not been independently executed as model-behavior benchmarks.

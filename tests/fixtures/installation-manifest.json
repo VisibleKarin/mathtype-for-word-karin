@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "numbering": "preserve",
+  "exact_line_spacing": "keep",
+  "equations": [
+    {
+      "id": "install_alpha",
+      "marker": "{{MATH:install_alpha}}",
+      "tex": "\\alpha",
+      "layout": "inline",
+      "numbered": false
+    },
+    {
+      "id": "install_pythagoras",
+      "marker": "{{MATH:install_pythagoras}}",
+      "tex": "x^2 + y^2 = z^2",
+      "layout": "inline",
+      "numbered": false
+    }
+  ],
+  "references": []
+}
