@@ -86,6 +86,7 @@ class McpProtocolTests(unittest.TestCase):
                 "replace_mathtype_native_chain",
                 "replace_mathtype_native_math",
                 "replace_mathtype_native_multiline",
+                "classify_mathtype_tex",
             },
         )
         for tool in tools:

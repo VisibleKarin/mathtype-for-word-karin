@@ -420,11 +420,26 @@ for _name, _description, _properties, _required, _read_only in (
      "rows being centred like array cells. Centred stacks, several alignment points, matrices and cases are refused.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
+    ("classify_mathtype_tex",
+     "Decide which composition tier a formula belongs to without MathType, Word or a document. A means the "
+     "single-row native writer accepts the TeX as it is, B means only the multi-row writer does, and C means no "
+     "byte writer accepts it. A C result carries the refused construct, the reason and the hand-work that "
+     "replaces it, so the caller reports the limitation and takes the object over on the desktop instead of "
+     "attempting a route that cannot deliver it.",
+     {"tex": {"type": "string"}}, ["tex"], True),
 ):
     TOOLS.append({"name": _name, "description": _description,
                   "inputSchema": {"type": "object", "properties": _properties, "required": _required, "additionalProperties": False},
                   "annotations": {"title": _name.replace("_", " ").title(), "readOnlyHint": _read_only,
                                   "destructiveHint": False, "idempotentHint": _read_only, "openWorldHint": False}})
+
+
+def _classify_tex(arguments: dict[str, Any]) -> dict[str, Any]:
+    import mtef_tier
+    try:
+        return mtef_tier.classify(arguments["tex"])
+    except Exception as exc:
+        return {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
 
 
 def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -1035,7 +1050,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         "validate_mathtype_powerpoint_presentation": "validate-pptx",
     }
     local = {"render_mathtype_word_document": _render_word, "get_mathtype_render_status": _render_status,
-             "probe_mathtype_word": _probe_word}
+             "probe_mathtype_word": _probe_word, "classify_mathtype_tex": _classify_tex}
     for tool_name in ("inspect_mathtype_equations", "diagnose_mathtype_equations", "format_mathtype_equations",
                       "replace_mathtype_equations", "replace_mathtype_native_chain", "replace_mathtype_native_math",
                       "replace_mathtype_native_multiline"):
@@ -1043,7 +1058,8 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")
     relative = [key for key in PATH_ARGUMENTS if arguments.get(key) and not Path(str(arguments[key])).is_absolute()]
-    offline = ("get_mathtype_render_status", "inspect_mathtype_equations", "replace_mathtype_equations")
+    offline = ("get_mathtype_render_status", "inspect_mathtype_equations", "replace_mathtype_equations",
+               "classify_mathtype_tex")
     missing_powershell = None if relative or name in offline else _ensure_powershell()
     if relative:
         result = {"ok": False, "error": f"Pass absolute paths (with a drive letter or UNC prefix): {', '.join(relative)}."}

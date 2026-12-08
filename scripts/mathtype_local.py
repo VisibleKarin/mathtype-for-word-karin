@@ -26,6 +26,7 @@ from mtef_multiline import build_multiline_mtef, row_texts
 from mtef_nodes import MtefUnsupported, build_equation_mtef
 import mtef_diagnose
 import mtef_read
+import mtef_tier
 
 W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -807,7 +808,9 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
         try:
             body = build_equation_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
         except MtefUnsupported as exc:
-            raise ValueError(f"Equation #{target['index']} TeX is outside the native-math surface: {exc}") from exc
+            # Which construct was refused, and what replaces it by hand, comes back with the refusal
+            # so the caller can tell the user instead of parsing an error string.
+            return mtef_tier.refusal(op["tex"], exc, target["index"])
         jobs.append((target, size, op["tex"], body))
 
     with tempfile.TemporaryDirectory(prefix="mathtype-native-math-") as folder:
@@ -895,7 +898,7 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
             body = build_multiline_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
             rows = list(row_texts(op["tex"]))
         except MtefUnsupported as exc:
-            raise ValueError(f"Equation #{target['index']} block is outside the native-multiline surface: {exc}") from exc
+            return mtef_tier.refusal(op["tex"], exc, target["index"])
         jobs.append((target, size, op["tex"], rows, body))
 
     with tempfile.TemporaryDirectory(prefix="mathtype-native-multiline-") as folder:

@@ -97,6 +97,32 @@ weaker check than the bytes.
   index and on n-ary templates whose limits are full. Slot content is unchanged, so a second
   comparison pass without separators is allowed and the evidence records which pass matched.
 
+## Which tier a formula is in, before doing any work
+
+`classify_mathtype_tex` dry-runs both writers on the TeX and answers `A`, `B` or `C`. Because it
+is a dry run, the answer is the writers' own behaviour rather than a second opinion that could
+drift; it needs no MathType, no Word and no document.
+
+| Tier | Meaning | Next step |
+| --- | --- | --- |
+| `A` | the single-row writer accepts it | `replace_mathtype_native_math` |
+| `B` | only the multi-row writer accepts it | `replace_mathtype_native_multiline` |
+| `C` | neither accepts it | tell the user the construct, then take the object over on the desktop |
+
+A `C` result carries `construct`, `reason` and `desktop` (`why`, `work`, `steps`, `needed`,
+`cheaper_fix`). Constructs seen so far: `accent`, `matrix`, `stack` (a centred `gathered`),
+`multi-alignment` (a row with several `&`), `single-row`, `no-relation`, `empty-row`,
+`nested-environment`, `malformed`, `other`.
+
+Four of those are the shape of the source, not a MathType limitation — an empty row, no relation
+sign, a nested environment, unbalanced braces. They come back with `desktop.needed: false` and a
+`cheaper_fix`, because rewriting the TeX is cheaper than a desktop session, and calling them a
+desktop problem would be wrong.
+
+Both writers return this same payload instead of a bare error string when they refuse an
+operation, with the target `index` included, so a caller never has to parse an error message to
+find out which equation and which construct blocked the plan.
+
 ## Operating notes
 
 - `full_size_pt` is required in practice: `match_context` needs neighbouring body text, and a
