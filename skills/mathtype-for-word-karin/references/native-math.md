@@ -158,12 +158,25 @@ weaker check than the bytes.
    again. MathType's own MathML export was read for every case, e.g.
    `\frac{x^2+1}{\sqrt{3}}` came back as `mfrac(msup(x,2)+1, msqrt(3))`.
 
-## Two normalizations on readback
+## Size scopes and readback
 
-- `MathType` opens a saved object with a redundant `FULL` prologue record; it is ignored.
-- On save, MathType sometimes drops a slot separator (`SUB`) — seen on a radical without an
-  index and on n-ary templates whose limits are full. Slot content is unchanged, so a second
-  comparison pass without separators is allowed and the evidence records which pass matched.
+MTEF size instructions change a stream-wide state. Closing a template or starting another
+row does not restore the caller's size. The writer therefore tracks each row and template
+slot's intended context: scripts descend from Full to Script to ScriptScript, fraction slots
+keep their enclosing size, and the glyph of a nested large operator uses SubSymbol. Later
+content resumes its enclosing size, including content inside a script; it is not blindly
+reset to Full. This applies to both the single-row and multi-row writers.
+
+Saved comparison preserves structure, character identity and every character's effective
+logical size (or explicit size/delta). MathType may remove redundant `FULL`/`SUB` instructions,
+but they are normalized only when every character's effective size is unchanged. `SUB` is a
+size instruction, not a disposable slot separator. Missing a meaningful `SUB` now fails
+readback even when the tokens and template tree still match.
+
+Full-size readback alone does not certify local script/row sizes. Six nested single-row
+examples were checked against independent Toggle TeX controls on 7.8.2.441, including a
+fraction and a sum inside an exponent. Word-exported PDFs were also reviewed; the saved
+record comparison does not replace visual review.
 
 ## Which tier a formula is in, before doing any work
 

@@ -189,15 +189,35 @@ class ReadbackTest(unittest.TestCase):
         self.assertTrue(diff["same"])
         self.assertIsNone(diff["normalized"])
 
-    def test_missing_slot_separator_is_normalized(self):
+    def test_missing_effective_script_size_is_rejected(self):
         with_separator = mtef_nodes.build_equation_mtef(r"\sum_{i=1}^{n} i")
         without = bytearray(with_separator)
         # the body LINE ends, then SUB, then the lower-limit LINE
         marker = without.index(bytes.fromhex("00") + b"\x0b" + bytes.fromhex("0100"))
         del without[marker + 1]
         diff = mtef_read.compare(with_separator, bytes(without))
+        self.assertFalse(diff["same"])
+        self.assertIsNotNone(diff["first_difference"])
+
+    def test_only_redundant_size_records_are_normalized(self):
+        # The SUB before this empty root-index slot affects no glyph. MathType
+        # can omit it; unlike the lower-limit SUB above it changes no content.
+        raw = mtef_nodes.line([mtef_nodes.radical([mtef_nodes.char("x")])])
+        with_separator = mtef_nodes.wrap_mtef(mtef_nodes.emit(raw))
+        records = mtef_read.read(with_separator)["records"]
+        offset = next(r["offset"] for r in records if r["name"] == "SUB")
+        without = with_separator[:offset] + with_separator[offset + 1:]
+        diff = mtef_read.compare(with_separator, without)
         self.assertTrue(diff["same"])
-        self.assertEqual(diff["normalized"], "slot-separators (SUB)")
+        self.assertEqual(diff["normalized"], "redundant size records")
+
+    def test_explicit_size_delta_is_part_of_readback(self):
+        plain = mtef_nodes.build_equation_mtef("x")
+        offset = next(r["offset"] for r in mtef_read.read(plain)["records"] if r["name"] == "CHAR")
+        same = plain[:offset] + bytes([9, 0, 128]) + plain[offset:]
+        changed = plain[:offset] + bytes([9, 0, 129]) + plain[offset:]
+        self.assertTrue(mtef_read.compare(plain, same)["same"])
+        self.assertFalse(mtef_read.compare(plain, changed)["same"])
 
     def test_real_difference_is_reported(self):
         left = mtef_nodes.build_equation_mtef(r"\frac{a}{b}")

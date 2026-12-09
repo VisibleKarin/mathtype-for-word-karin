@@ -8,6 +8,12 @@ All notable changes to this project are recorded here. The format follows
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
 
+### Native equation size scopes — 2026-12-09
+
+- Restore the enclosing logical size in every row and nested template slot. Scripts, roots and large operators no longer shrink or enlarge subsequent rows; nested scripts use ScriptScript and restore Script rather than Full.
+- Compare each saved glyph's effective size as well as its structure. Normalize redundant size instructions only when they change no glyph size; missing meaningful Script instructions now fail validation.
+- Add regressions for row boundaries, nested fractions/scripts/roots, n-ary operators and limits, plus live comparison against MathType's own Toggle TeX output. This change addresses size state only; explicit alignment-marker positions and concrete bold/italic styling remain separate issues.
+
 ### Native equation writing — 2026-12-08
 
 - Compose equations instead of only converting them. `replace_mathtype_native_math` builds MathType-native MTEF from a documented TeX subset (fraction, radical, scripts, sum/integral, `\lim`, seven accents, bold and roman style, verified Greek/operators/function names); no Toggle TeX and no Office session are needed for the structure.

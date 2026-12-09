@@ -161,8 +161,8 @@ def build_multiline_mtef(source: str, full_size_pt: float = 10.5) -> bytes:
             nodes = mtef_nodes.parse_tex(row)
         except MtefUnsupported as exc:
             raise MtefUnsupported(f"row {position} ({row}) is outside the writer surface: {exc}") from exc
-        lines.append(mtef_nodes.line(mtef_nodes.add_full_markers(nodes)))
-    body = mtef_nodes.emit(mtef_nodes.pile(align_a, ALIGN_TOP, lines))
+        lines.append(mtef_nodes.line(nodes))
+    body = mtef_nodes.emit(mtef_nodes.scope_sizes(mtef_nodes.pile(align_a, ALIGN_TOP, lines)))
     return mtef_nodes.wrap_mtef(body, full_size_pt)
 
 

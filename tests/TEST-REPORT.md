@@ -429,3 +429,22 @@ An investigated `MTGetPrefsFromFile` alternative returned the same default 12 pt
 Private live evidence: `mathtype-for-word-workspace/clipboard-free-integration/report.json` (synthetic artifacts, not included in release archives).
 
 Final regression: `python -m unittest discover -s tests -p "test_*.py" -q` completed 128 tests: 122 passed, 6 opt-in/environment tests skipped. All 17 local-equation unit tests passed, including the SDK-free compiled C# patch/Python readback check.
+
+
+## 2026-12-09: Size-state restoration in native single-row and multi-row writers
+
+The 2026-12-08 cloud retest found correct global Full readback but wrong local sizes: following rows shrank to Script after a final script/root, or expanded to Symbol after a sum. Nested fractions also inherited Script after a superscript. The flat top-level restoration pass was insufficient.
+
+The writer now emits size transitions from each row and semantic template slot's enclosing context. A script inside a script uses ScriptScript; later content restores Script, not Full. Fraction slots inherit their enclosing size, indexed roots scope their index separately, and a large operator inside a script uses SubSymbol. No global preferences or per-glyph point-size overrides are introduced.
+
+Saved comparison now includes every character's effective logical size or explicit size/delta. Redundant size instructions may be normalized only if no glyph's size changes. The former blanket removal of SUB could accept a missing meaningful script-size instruction; a regression now requires rejection.
+
+Live checks on Word 16.0 / MathType 7.8.2.441 x86:
+- Rebuilt the prior 11 multi-row cases with 12 existing OLE objects including an unchanged array control; native numbers and references still validate. Reviewed all 3 Word-exported PDF pages. The previously observed row shrink/enlargement and the nested numerator sizing defect are gone.
+- Six independent Toggle TeX controls match the native writer character-for-character in logical size: fraction with scripts, nested scripts, fraction inside a script, indexed root, sum inside a script, and nested scripts in sum limits/body. Reviewed both PDF pages of the control comparison.
+- Independent PDF font measurement confirms the formerly shrunk Full-level operators on page 1 remain at the enclosing size (allowing OLE/PDF scaling roundoff).
+- Clipboard sequence changes: 0 during both native jobs.
+
+Evidence and reproducible scripts are outside the repository at `字号状态修复-261209/`; no private manuscript or vendor binary is shipped. This patch addresses size state only. Explicit alignment-marker position and concrete bold/italic styling are still separate open issues.
+
+Final regression for this patch: 250 tests run, 244 passed and 6 opt-in/environment tests skipped. The ten dedicated size-scope regressions pass; regenerated distribution archives also pass static consistency checks.

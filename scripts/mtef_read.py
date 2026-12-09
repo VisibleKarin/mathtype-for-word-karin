@@ -199,12 +199,14 @@ class Walker:
                 if tag == 9:
                     size = self.u8()
                     if size == 101:
-                        self.u16()
+                        entry["point_size_32nds_raw"] = self.u16()
                     elif size == 100:
-                        self.u8()
-                        self.u16()
+                        entry["logical_size"] = self.u8()
+                        delta = self.u16()
+                        entry["size_delta"] = delta - 65536 if delta & 0x8000 else delta
                     else:
-                        self.u8()
+                        entry["logical_size"] = size
+                        entry["size_delta"] = self.u8() - 128
                     self.trace.append(entry)
                     continue
                 if 10 <= tag <= 14:
@@ -301,27 +303,44 @@ def skeleton(records) -> list[tuple]:
     return result
 
 
-def compare(generated: bytes, saved: bytes) -> dict:
-    """Diff the structure our writer produced against what MathType saved back.
+def sized_skeleton(records) -> list[tuple]:
+    """Preserve each glyph's effective size while ignoring redundant transitions.
 
-    MathType occasionally drops a slot separator (``SUB``) on save - seen on a
-    radical without an index and on n-ary templates whose limits are full. That
-    changes no slot content, so a second pass without separators breaks the tie and
-    the result records which pass matched.
+    SUB is a size instruction, not a harmless slot separator. Removing it is safe
+    only when the effective size of every following character remains unchanged.
     """
-    def build(payload):
-        return skeleton(read(payload)["records"])
+    size_names = {"FULL", "SUB", "SUB2", "SYM", "SUBSYM", "SIZE"}
+    current = ("logical", 0, 0)
+    states = []
+    for record in records:
+        name = record["name"]
+        if name in size_names:
+            if name == "SIZE":
+                if "point_size_32nds_raw" in record:
+                    current = ("explicit", record["point_size_32nds_raw"])
+                else:
+                    current = ("logical", record["logical_size"], record["size_delta"])
+            else:
+                current = ("logical", record["tag"] - 10, 0)
+        elif name == "CHAR":
+            states.append(current)
+    states = iter(states)
+    return [(*node, next(states)) if node[0] == "CHAR" else node
+            for node in skeleton([r for r in records if r["name"] not in size_names])]
 
-    def strict(sequence):
-        return [token for token in sequence if token != ("SUB",)]
 
-    left, right = build(generated), build(saved)
+def compare(generated: bytes, saved: bytes) -> dict:
+    """Compare structure, glyphs and effective sizes after MathType saves the object."""
+    generated_records, saved_records = read(generated)["records"], read(saved)["records"]
+    left, right = sized_skeleton(generated_records), sized_skeleton(saved_records)
     if left == right:
-        return {"same": True, "normalized": None, "generated_records": len(left),
-                "saved_records": len(right), "first_difference": None,
-                "generated": left[:16], "saved": right[:16]}
-    if strict(left) == strict(right):
-        return {"same": True, "normalized": "slot-separators (SUB)", "generated_records": len(left),
+        def size_events(records):
+            return [(r["name"], r.get("logical_size"), r.get("size_delta"), r.get("point_size_32nds_raw"))
+                    for r in records if r["name"] in {"FULL", "SUB", "SUB2", "SYM", "SUBSYM", "SIZE"}]
+        identical = (skeleton(generated_records) == skeleton(saved_records)
+                     and size_events(generated_records) == size_events(saved_records))
+        normalized = None if identical else "redundant size records"
+        return {"same": True, "normalized": normalized, "generated_records": len(left),
                 "saved_records": len(right), "first_difference": None,
                 "generated": left[:16], "saved": right[:16]}
     first = None

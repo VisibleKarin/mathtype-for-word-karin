@@ -1,11 +1,13 @@
 """Controlled MTEF 5 writer for MathType-native equations.
 
-Every byte layout in this module is taken from objects MathType 7.8.2.441 wrote
+The template and character layouts were sampled from objects MathType 7.8.2.441 wrote
 itself through Toggle TeX on 2026-12-08 (see
 ``构造模板采集-261208/mtef-template-library.json`` and ``char-table.json``), not
 from a reading of the MTEF specification. The template selectors, slot orders
 and the Symbol-font slot byte that each operator carries are therefore
-reproducible rather than inferred.
+reproducible rather than inferred. Size transitions are emitted from row/template
+contexts and checked against MathType's own nested-formula output; a template END
+does not restore the stream-wide size state.
 
 Supported surface today:
 
@@ -102,9 +104,6 @@ TEX_FUNCTIONS = {"sin", "cos", "tan", "cot", "log", "ln", "exp", "max", "min"}
 
 NARY_SELECTORS = {"sum": SUM, "int": INTEGRAL}
 
-#: templates after which MathType writes a FULL record before continuing
-SCALE_RESTORING = {INTEGRAL, SUM, LIMIT, SUBSCRIPT, SUPERSCRIPT, SUB_SUPERSCRIPT}
-
 
 class MtefUnsupported(ValueError):
     """The requested TeX construct is outside the verified writer surface."""
@@ -147,7 +146,9 @@ def function_char(letter: str, first: bool) -> tuple:
 
 
 SUB = ("plain", 11)
+SUB2 = ("plain", 12)
 SYM = ("plain", 13)
+SUBSYM = ("plain", 14)
 FULL = ("plain", 10)
 END = ("plain", 0)
 
@@ -312,20 +313,75 @@ def limit(condition) -> tuple:
     return tmpl(LIMIT, [line(name), SUB, line(condition), line([])], 0x10)
 
 
-def add_full_markers(nodes: Sequence[tuple]) -> list[tuple]:
-    """MathType restores full size after script/n-ary/limit templates.
+def scope_sizes(root: tuple) -> tuple:
+    """Emit size transitions from semantic slot contexts, not the last template seen.
 
-    Fraction and radical templates do not get the marker (verified: ``(\\frac{a}{b})^2``
-    goes straight from the fraction's END to ``)``), and a template at the very end of
-    a line does not get one either.
+    MTEF size records change a stream-wide state: END and LINE do not restore it.
+    Each row/slot therefore starts in its enclosing logical size. Scripts descend
+    Full -> Script -> ScriptScript, while a nested template restores that enclosing
+    size rather than unconditionally selecting Full. The MathType preferences still
+    decide the point sizes; no global preferences or explicit glyph sizes are set.
     """
-    result: list[tuple] = []
-    for index, node in enumerate(nodes):
-        result.append(node)
-        if (node[0] == "tmpl" and node[2] in SCALE_RESTORING
-                and index != len(nodes) - 1):
-            result.append(FULL)
-    return result
+    current = FULL
+
+    def select(size):
+        nonlocal current
+        if size == current:
+            return []
+        current = size
+        return [size]
+
+    def script_size(size):
+        return SUB if size == FULL else SUB2
+
+    def visit(node, context):
+        kind = node[0]
+        if kind in ("char", "accent"):
+            return select(context) + [node]
+        if kind == "plain":
+            # Legacy builders contain SUB/SYM hints; derive them per slot instead.
+            return [] if 10 <= node[1] <= 14 else [node]
+        if kind == "line":
+            if node[1] & 1:
+                return [node]
+            prefix = select(context)
+            children = [child for item in node[2] for child in visit(item, context)]
+            return prefix + [("line", node[1], tuple(children))]
+        if kind == "pile":
+            prefix = select(context)
+            children = [child for item in node[4] for child in visit(item, context)]
+            return prefix + [(*node[:4], tuple(children))]
+        if kind == "tmpl":
+            prefix = select(context)
+            selector, slot = node[2], 0
+            children = []
+            for item in node[5]:
+                if item[0] == "plain" and 10 <= item[1] <= 14:
+                    continue
+                size = context
+                if item[0] == "line":
+                    if selector in (SUBSCRIPT, SUPERSCRIPT, SUB_SUPERSCRIPT):
+                        size = script_size(context)
+                    elif selector in (RADICAL, INTEGRAL, SUM, LIMIT) and slot > 0:
+                        size = script_size(context)
+                    elif selector != FRACTION and selector not in (RADICAL, INTEGRAL, SUM, LIMIT):
+                        raise MtefUnsupported(f"no size scope for template {selector}")
+                    slot += 1
+                elif selector in (SUM, INTEGRAL) and item[0] == "char":
+                    size = SYM if context == FULL else SUBSYM
+                children.extend(visit(item, size))
+            return prefix + [(*node[:5], tuple(children))]
+        raise MtefUnsupported(f"no size scope for node {kind!r}")
+
+    scoped = visit(root, FULL)
+    if len(scoped) != 1:
+        raise MtefUnsupported("a size-scoped equation needs one root")
+    return scoped[0]
+
+
+def add_full_markers(nodes: Sequence[tuple]) -> list[tuple]:
+    """Compatibility helper; restore the enclosing size recursively in every slot."""
+    return list(scope_sizes(line(nodes))[2])
 
 
 # --- TeX subset front end ---------------------------------------------------
@@ -530,5 +586,5 @@ def parse_tex(tex: str) -> list[tuple]:
 
 def build_equation_mtef(tex: str, full_size_pt: float = 10.5) -> bytes:
     """Build MTEF 5 bytes for a single-row equation written in the verified TeX subset."""
-    nodes = add_full_markers(parse_tex(tex))
-    return wrap_mtef(build_body(nodes), full_size_pt)
+    root = scope_sizes(line(parse_tex(tex)))
+    return wrap_mtef(emit(root), full_size_pt)
