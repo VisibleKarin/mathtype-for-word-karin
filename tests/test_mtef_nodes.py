@@ -101,15 +101,16 @@ class WriterAccentTest(unittest.TestCase):
 
 
 class WriterStyleTest(unittest.TestCase):
-    """Bold and roman are typeface codes, not FONT_STYLE_DEF wrappers."""
+    """Explicit bold/italic bindings must survive independently of user role settings."""
 
-    def test_bold_is_typeface_135_without_a_slot(self):
-        # MathType wrote \mathbf{x} as 02 00 87 78 00: options 0, typeface 0x87, code 0x0078.
+    def test_bold_is_bound_to_an_explicit_upright_style_without_a_slot(self):
         body = mtef_nodes.build_equation_mtef(r"\mathbf{x}")[len(mtef_nodes.mtef_prefix()):]
-        self.assertIn(bytes.fromhex("0200877800"), body)
+        self.assertIn(bytes.fromhex("02007f7800"), body)
         char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathbf{x}"))["records"]
                 if r["name"] == "CHAR"][0]
-        self.assertEqual((char["typeface"], char["options"]), (135, 0))
+        self.assertEqual((char["typeface"], char["options"]), (127, 0))
+        self.assertEqual(mtef_read.glyph_styles(mtef_read.read(
+            mtef_nodes.build_equation_mtef(r"\mathbf{x}"))["records"]), [("Times New Roman", 1)])
 
     def test_roman_is_typeface_129(self):
         char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathrm{d}"))["records"]
@@ -121,24 +122,42 @@ class WriterStyleTest(unittest.TestCase):
         # form is measured from \boldsymbol.
         self.assertEqual(mtef_nodes.build_equation_mtef(r"\bm{x}=1"),
                          mtef_nodes.build_equation_mtef(r"\boldsymbol{x}=1"))
-        self.assertEqual(mtef_nodes.build_equation_mtef(r"\bm{x}"),
-                         mtef_nodes.build_equation_mtef(r"\mathbf{x}"))
+        self.assertNotEqual(mtef_nodes.build_equation_mtef(r"\bm{x}"),
+                            mtef_nodes.build_equation_mtef(r"\mathbf{x}"))
 
     def test_bold_greek_keeps_the_code_and_drops_the_slot(self):
         char = [r for r in mtef_read.read(mtef_nodes.build_equation_mtef(r"\bm{\alpha}"))["records"]
                 if r["name"] == "CHAR"][0]
-        self.assertEqual((char["typeface"], char["code"], char["options"]), (135, 0x03B1, 0))
+        self.assertEqual((char["typeface"], char["code"], char["options"]), (126, 0x03B1, 0))
         self.assertNotIn("slot", char)
 
     def test_bold_survives_under_an_accent(self):
-        # \mathbf{\hat{x}} -> CHAR(options 1, typeface 135) then EMBELL 09
+        # The explicit upright-bold base retains its original accent structure.
         body = mtef_nodes.build_equation_mtef(r"\mathbf{\hat{x}}")[len(mtef_nodes.mtef_prefix()):]
-        self.assertIn(bytes.fromhex("0201877800060009"), body)
+        self.assertIn(bytes.fromhex("02017f7800060009"), body)
 
     def test_bold_leaves_operators_alone(self):
         records = mtef_read.read(mtef_nodes.build_equation_mtef(r"\mathbf{x+1}"))["records"]
         faces = [(r["typeface"], r["code"]) for r in records if r["name"] == "CHAR"]
-        self.assertEqual(faces, [(135, 120), (134, 43), (135, 49)])
+        self.assertEqual(faces, [(127, 120), (134, 43), (127, 49)])
+
+    def test_mixed_weight_and_slant_and_font_family_are_explicit(self):
+        records = mtef_read.read(mtef_nodes.build_equation_mtef(
+            r"\mathbf{x}+\bm{y}", style_font="Arial"))["records"]
+        self.assertEqual(mtef_read.glyph_styles(records), [("Arial", 1), None, ("Arial", 3)])
+
+    def test_bold_math_does_not_italicize_numbers_or_upper_greek(self):
+        records = mtef_read.read(mtef_nodes.build_equation_mtef(r"\bm{\alpha\Delta1}"))["records"]
+        self.assertEqual(mtef_read.glyph_styles(records),
+                         [("Times New Roman", 3), ("Times New Roman", 1), ("Times New Roman", 1)])
+
+    def test_unverified_bold_math_operator_and_font_names_are_refused(self):
+        for tex in (r"\bm{+}", r"\boldsymbol{x+y}"):
+            with self.assertRaises(mtef_nodes.MtefUnsupported):
+                mtef_nodes.build_equation_mtef(tex)
+        for font in ("", "宋体", "Times\0New Roman"):
+            with self.assertRaises(mtef_nodes.MtefUnsupported):
+                mtef_nodes.build_equation_mtef(r"\bm{x}", style_font=font)
 
     def test_bold_around_a_template_is_refused(self):
         with self.assertRaises(mtef_nodes.MtefUnsupported) as caught:
@@ -176,6 +195,28 @@ class WriterRefusalTest(unittest.TestCase):
 
 
 class ReadbackTest(unittest.TestCase):
+
+    def test_same_character_and_typeface_with_wrong_slant_is_rejected(self):
+        good = mtef_nodes.build_equation_mtef(r"\bm{x}")
+        bad = bytearray(good)
+        definition = next(r for r in mtef_read.read(good)["records"]
+                          if r["name"] == "FONT_STYLE_DEF" and r["style_bits"] == 3)
+        bad[definition["offset"] + 2] = 1
+        self.assertFalse(mtef_read.compare(good, bytes(bad))["same"])
+
+    def test_same_character_and_typeface_with_wrong_font_is_rejected(self):
+        good = mtef_nodes.build_equation_mtef(r"\bm{x}", style_font="Arial")
+        bad = mtef_nodes.build_equation_mtef(r"\bm{x}", style_font="Times New Roman")
+        self.assertFalse(mtef_read.compare(good, bad)["same"])
+
+    def test_equivalent_explicit_definition_numbers_can_change_on_save(self):
+        good = mtef_nodes.build_equation_mtef(r"\bm{x}")
+        parsed = mtef_read.read(good)["records"]
+        extra = next(r["offset"] for r in parsed if r["name"] == "EQN_PREFS")
+        other = good[:extra] + bytes([8, 1, 3]) + good[extra:]
+        glyph = next(r for r in mtef_read.read(other)["records"] if r["name"] == "CHAR")
+        other = other[:glyph["offset"] + 2] + bytes([125]) + other[glyph["offset"] + 3:]
+        self.assertTrue(mtef_read.compare(good, other)["same"])
 
     def test_walker_round_trips_our_own_bytes(self):
         payload = mtef_nodes.build_equation_mtef(r"\theta=\frac{\pi}{4}")

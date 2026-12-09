@@ -1,10 +1,11 @@
-"""MTEF 5 writer for multi-row equations: relation-aligned blocks and centred stacks.
+"""MTEF 5 writer for multi-row equations with native alignment marks.
 
-One native ``PILE`` and one ``LINE`` per row. Two alignments are written, and only one
-byte differs between them:
+One native ``PILE`` and one ``LINE`` per row, with two PILE alignment values and
+optional nonprinting marks at the requested positions:
 
-- ``align_a = 4`` (relation) for ``aligned``/``split`` and bare rows: the relation glyphs
-  line up, which is what makes an ``x = 1 + 2 + 3`` chain read as one derivation.
+- ``align_a = 4`` for ``aligned``/``split`` and bare rows: an explicit ``&`` becomes
+  MathType's nonprinting alignment mark (CHAR, typeface 151, MTCode EF00); without
+  markers, MathType aligns on a relation glyph.
 - ``align_a = 2`` (centre) for ``gathered``: every row is centred, with no alignment point.
 
 Each row is parsed by the same verified TeX subset the single-row writer uses, so a row may
@@ -13,8 +14,7 @@ structure is the only thing added here.
 
 The row split is TeX-shaped on purpose: ``\\\\`` separates rows, a surrounding
 ``\\begin{aligned}``/``\\begin{split}``/``\\begin{gathered}`` is accepted and stripped, and
-``&`` is dropped for relation alignment because that alignment anchors on the relation glyph
-itself rather than on the marker. Environments whose meaning is neither shape --
+one top-level ``&`` per row is preserved as a native mark. Environments whose meaning is neither shape --
 ``alignat`` (several alignment points), ``array``/``matrix`` (a real grid) -- are refused
 rather than approximated, since guessing would produce a document that looks almost right.
 """
@@ -38,7 +38,7 @@ CENTRED_ENVIRONMENTS = ("gathered",)
 ROW_ENVIRONMENTS = RELATION_ENVIRONMENTS + CENTRED_ENVIRONMENTS
 #: environments that look similar but mean something else
 REFUSED_ENVIRONMENTS = {
-    "alignat": "several alignment points, which one PILE cannot hold",
+    "alignat": "several alignment points, which this writer has not verified",
     "array": "a matrix grid; MathType saves it as MATRIX, not PILE",
     "matrix": "a matrix grid; MathType saves it as MATRIX, not PILE",
     "pmatrix": "a matrix grid; MathType saves it as MATRIX, not PILE",
@@ -103,14 +103,8 @@ def _split_on_row_breaks(text: str) -> list[str]:
     return rows
 
 
-def stack_rows(source: str) -> tuple[int, list[str]]:
-    """The PILE alignment this block needs, and its rows with any markers already removed.
-
-    Two shapes exist: ``aligned``/``split`` (and bare rows) align on the relation sign, so
-    ``align_a = 4`` and at least one ``=``, ``<`` or ``>`` is required; ``gathered`` is a
-    centred stack, so ``align_a = 2`` and there is nothing to align on. Both are one PILE --
-    the alignment value is the only difference, which is why they share one writer.
-    """
+def _stack(source: str) -> tuple[int, list[str]]:
+    """Validated source rows, retaining the positions of explicit alignment marks."""
     if not isinstance(source, str) or not source.strip():
         raise MtefUnsupported("multi-row TeX must be a non-empty string")
     name, body = _strip_wrapper(source)
@@ -118,33 +112,82 @@ def stack_rows(source: str) -> tuple[int, list[str]]:
     raw_rows = _split_on_row_breaks(body)
     rows: list[str] = []
     for position, raw in enumerate(raw_rows, start=1):
-        if centred:
-            if "&" in raw:
-                raise MtefUnsupported(
-                    f"row {position} carries an '&', but a gathered block holds one cell per row; "
-                    "use \\begin{aligned} when a relation should line up")
-            row = raw.strip()
-        else:
-            cells = [cell.strip() for cell in raw.split("&")]
-            if len(cells) > 2:
-                raise MtefUnsupported(
-                    f"row {position} has {len(cells) - 1} alignment markers; one PILE holds a single "
-                    "alignment point, so a row with several '&' cannot be expressed")
-            row = "".join(cells).strip()
+        row = raw.strip()
         if not row:
             # A trailing \\ leaves one empty tail; anything else is a real gap in the block.
             if position == len(raw_rows):
                 continue
             raise MtefUnsupported(f"row {position} of the multi-row block is empty")
+        depth = 0
+        index = 0
+        markers = 0
+        while index < len(row):
+            ch = row[index]
+            if ch == "\\":
+                # An escaped ampersand is content, never an alignment point. Its
+                # visible-glyph command is outside the single-row writer surface.
+                if index + 1 < len(row) and row[index + 1] == "&":
+                    raise MtefUnsupported(f"row {position}: escaped ampersand \\& is not supported")
+                index += 2
+                continue
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+            elif ch == "&":
+                if depth:
+                    raise MtefUnsupported(
+                        f"row {position}: alignment marker inside a group or template is not supported")
+                markers += 1
+            index += 1
+        if centred:
+            if markers:
+                raise MtefUnsupported(
+                    f"row {position} carries an '&', but a gathered block holds one cell per row; "
+                    "use \\begin{aligned} when a relation should line up")
+        else:
+            if markers > 1:
+                raise MtefUnsupported(
+                    f"row {position} has {markers} alignment markers; this writer supports a single "
+                    "alignment point, so a row with several '&' cannot be expressed")
+        if not row.replace("&", "").strip():
+            raise MtefUnsupported(f"row {position} of the multi-row block is empty")
         rows.append(row)
     if len(rows) < 2:
         raise MtefUnsupported(
             "a multi-row block needs at least two rows; a single row belongs to the single-row writer")
-    if not centred and not any(ch in RELATIONS for row in rows for ch in row):
+    marked = any("&" in row for row in rows)
+    if marked and not all("&" in row for row in rows):
+        raise MtefUnsupported(
+            "an explicit alignment marker requires exactly one '&' in every row; mixed explicit and "
+            "automatic alignment is not supported")
+    if not centred and not marked and not any(ch in RELATIONS for row in rows for ch in row):
         raise MtefUnsupported(
             "no relation sign (=, <, >) in any row, so there is nothing to align on; "
             "a block whose rows have no relation belongs in \\begin{gathered}")
     return (ALIGN_CENTRE if centred else ALIGN_RELATION), rows
+
+
+def stack_rows(source: str) -> tuple[int, list[str]]:
+    """PILE alignment and readable rows, with the nonprinting marks removed."""
+    align_a, rows = _stack(source)
+    readable = []
+    for row in rows:
+        cells = [cell.strip() for cell in row.split("&")]
+        # Removing a mark must not turn \\alpha&x into the unrelated command \\alphax
+        # in diagnostic evidence. The actual writer parses the original marked row.
+        separator = " " if (len(cells) == 2 and re.search(r"\\[A-Za-z]+$", cells[0])
+                            and cells[1][:1].isalpha()) else ""
+        readable.append(separator.join(cells))
+    return align_a, readable
+
+
+def alignment_kind(source: str) -> str:
+    """User-facing alignment evidence; explicit marks still use PILE align_a=4."""
+    align_a, rows = _stack(source)
+    if align_a == ALIGN_CENTRE:
+        return "centre"
+    return "marker" if any("&" in row for row in rows) else "relation"
 
 
 def split_rows(source: str) -> list[str]:
@@ -152,18 +195,22 @@ def split_rows(source: str) -> list[str]:
     return stack_rows(source)[1]
 
 
-def build_multiline_mtef(source: str, full_size_pt: float = 10.5) -> bytes:
-    """Return MTEF 5 bytes for a multi-row equation: relation-aligned or centred."""
-    align_a, rows = stack_rows(source)
+def build_multiline_mtef(source: str, full_size_pt: float = 10.5, *,
+                         style_font: str = mtef_nodes.DEFAULT_STYLE_FONT) -> bytes:
+    """Return MTEF 5 bytes for a marked, relation-aligned or centred multi-row equation."""
+    align_a, rows = _stack(source)
     lines = []
     for position, row in enumerate(rows, start=1):
         try:
-            nodes = mtef_nodes.parse_tex(row)
+            nodes = mtef_nodes.parse_tex(row, alignment_marks=True)
+            if all(node == mtef_nodes.alignment_mark() for node in nodes):
+                raise MtefUnsupported("empty row with only an alignment marker")
         except MtefUnsupported as exc:
             raise MtefUnsupported(f"row {position} ({row}) is outside the writer surface: {exc}") from exc
         lines.append(mtef_nodes.line(nodes))
-    body = mtef_nodes.emit(mtef_nodes.scope_sizes(mtef_nodes.pile(align_a, ALIGN_TOP, lines)))
-    return mtef_nodes.wrap_mtef(body, full_size_pt)
+    root = mtef_nodes.scope_sizes(mtef_nodes.pile(align_a, ALIGN_TOP, lines))
+    return mtef_nodes.wrap_mtef(mtef_nodes.emit(root), full_size_pt,
+                               style_font=style_font if mtef_nodes.uses_explicit_styles(root) else None)
 
 
 def row_texts(source: str) -> Sequence[str]:

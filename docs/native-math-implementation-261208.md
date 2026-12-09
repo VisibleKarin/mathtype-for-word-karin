@@ -14,9 +14,9 @@ Upstream 1.4.3 and this fork could only *replace* something that already existed
 |---|---|---|
 | A | single-row formula | `replace_mathtype_native_math` — build MTEF bytes from a TeX subset |
 | B | multi-row block aligned on one relation (`=`, `≤`, …) | `replace_mathtype_native_multiline` — one `PILE` with `align_a=4` |
-| C | everything the writers refuse | `classify_mathtype_tex` says so statically; then `replace_mathtype_equation_beside` (MathType builds it), desktop takeover only if Toggle TeX also fails |
+| C | everything the native writers refuse | Classification leaves established rendering/beside/donor capability unassessed; select an applicable route and verify it |
 
-The channel priority the user fixed in advance: established routes (Toggle TeX / donor / Word characters) → native single-row → placeholder-then-bytes → beside placement → desktop. A route counts as failed when it produces no object, more than one object, or an object that does not survive the structural readback. Structure is *advisory*; it never blocks a caller on its own.
+Established routes (Toggle TeX / donor / faithful Word characters) retain priority; native single-row or multi-row writing, with a placeholder if needed, supplements them. Beside placement offers an established translator for selected existing objects. Classification alone cannot mark any untested route as failed. If applicable silent routes cannot preserve the source and no faithful donor is available, report the limitation for user handling; do not automate visible UI. Structure is *advisory*; it never blocks a caller on its own.
 
 ---
 
@@ -62,7 +62,7 @@ Measured by sampling one character at a time and dumping the `CHAR` record:
 | 132 | lowercase Greek |
 | 133 | uppercase Greek |
 | 134 | operator, relation, punctuation |
-| 135 | **bold italic** |
+| 135 | Vector-Matrix role; weight/slant depend on equation preferences, not a fixed bold-italic style |
 | 136 | digit |
 
 `\mathbf`, `\boldsymbol` and `\bm` all land on 135; `\mathrm` on 129. Nothing else changes: there is no `FONT_STYLE_DEF` record in any of the six bold samples.
@@ -70,6 +70,18 @@ Measured by sampling one character at a time and dumping the `CHAR` record:
 ### 2.3 `PILE` alignment
 
 `align_a` decides how the rows line up: `1` left, `2` centre, `3` right, `4` on a relation symbol (a row with no relation falls back to left). `align_b` was sampled over 0..4 and only moved the geometry by ~1.6 pt, with 3 and 4 measuring the same as 1 — so `align_b` stays at 1 and bottom alignment is not promised.
+
+Update, 2026-12-09: `align_a=4` also honours an explicit native alignment mark: `CHAR` options 0,
+typeface 151 (`fnMARKER`), MTCode `0xEF00` (bytes `02 00 97 00 EF`). One top-level TeX `&`
+per row now emits this record at that exact position instead of being discarded. A row with
+several relations can therefore align on its second or third relation, and a relation is not
+required when every row carries a mark. SDK save/reopen preserves the mark and MathML exports
+`maligngroup`/`malignmark`; PDF coordinates confirm the chosen glyphs line up. Typeface 152
+(`fnSPACE`) is a useful negative control: its MathML still contains `malignmark`, but the
+preview ignores it as an anchor and aligns on the first relation. This is why both native
+record comparison and visual/coordinate checks are required. Several marks per row, mixed
+marked/unmarked rows and marks inside template arguments remain refused; no new alignment
+enum value or array approximation is introduced.
 
 ### 2.4 `EMBELL`
 
@@ -107,9 +119,27 @@ The `MATRIX` record's column justification lives in `justification`, not `h_alig
 
 The first `\hat{x}` wrote two `END`s and MathType rejected the object. `EMBELL` is a leaf: it closes nothing, and the single `END` that follows belongs to the `CHAR`. The corrected stream for `\hat{x}` is `02 01 83 78 00 | 06 00 09 | 00`, byte-identical to the sampled object from `LINE` onward.
 
-### 3.4 "`\bm` needs a `FONT_STYLE_DEF` written from the UI"
+### 3.4 Typeface 135 does not prove bold italic (corrected 2026-12-09)
 
-Wrong, and it had already been written down as a plan. Six samples of bold text contain no `FONT_STYLE_DEF`; bold is a *typeface*, 135. Because `\bm` is semantically bold italic, the writer maps it onto the same bytes as `\mathbf` — so `\bm` is reachable natively even though Toggle TeX cannot translate it. The previous conclusion was retracted in the A-tier report in place, not silently.
+The initial samples showed `\mathbf` / `\boldsymbol` using role 135 and no explicit style
+record. Inferring fixed bold italic from that role was wrong: the saved local preferences
+assign role 7 to Times New Roman with style bits **1**, and Word exports **BoldMT**. The same
+CHAR records can render differently under different role definitions.
+
+The native fix defines one font family and explicit `FONT_STYLE_DEF` records with bits 1
+(bold upright) and 3 (bold italic); CHAR typefaces 127/126 reference them. These can coexist
+in one equation without changing global preferences or user styles. MathType may move the
+definitions inline or renumber them on save. The reader now resolves definitions, including
+equation-local role mappings, and the comparator verifies the supplied font/weight/slant
+binding rather than relying on the CHAR ID. Local replacements derive the font family from
+the selected object's Vector-Matrix preference and refuse missing/unverified font names.
+
+Live evidence: explicit bold, explicit bold italic, mixed styles, a vector-role override,
+and Arial all preserved their requested fonts in Word PDF output. Eight end-to-end samples
+also passed native save/reopen and number/reference validation, including Greek, accents,
+scripts and the original multi-row `\bm{x}` / `\bm{a}` / `\bm{b}` / `\bm{c}` example. MathML
+does not reliably emit `mathvariant` for negative explicit font references, so it cannot
+replace native binding checks and PDF inspection. UI sampling was not needed.
 
 ### 3.5 "`gathered` should be an `array{c}`"
 
@@ -141,7 +171,7 @@ scripts/mtef_nodes.py                  TeX subset -> node tree -> MTEF bytes (ch
 scripts/mtef_multiline.py              rows -> one PILE (relation or centred), row splitting
 scripts/mtef_read.py                   MTEF bytes -> records / skeleton (verification only)
 scripts/mtef_beside.py                 marker run, verdict gate, removal, orphan cleanup
-scripts/mtef_tier.py                   static A/B/C classification + desktop handoff text
+scripts/mtef_tier.py                   native-writer A/B/C classification + conditional fallback advice
 scripts/mathtype_local.py              DOCX package surgery, SDK bridge calls, tool bodies
 scripts/mcp_server.py                  5 new tools wired into the existing 15
 ```
@@ -178,3 +208,37 @@ The end-to-end run is the one that matters most, because it exercises the transi
 ## 6. What is still open
 
 Recorded separately in [open-items.md](open-items.md) so that it can be picked up later without re-deriving it: the matrix byte route, the five accents without `EMBELL`, upright bold, `align_b` bottom alignment, `alignat`, `dist/` rebuild policy, and whether the evidence-directory scripts belong in git.
+
+## 2026-12-09 correction: diagnosis identity
+
+The original diagnosis paired requests with objects by array order whenever their total
+counts agreed. Reversing a six-equation render manifest therefore generated three false
+degradation findings. Diagnosis now requires snapshot-checked explicit targets or unique,
+exact saved TeX annotations; it does not pair by order or by mathematical similarity.
+Ambiguity remains unmatched and prevents a ready summary, while explicit targets still
+detect genuine expression mismatches. See the current
+[mapping contract](../skills/mathtype-for-word-karin/references/native-math.md#binding-expected-tex-to-the-correct-object).
+This changes neither rendering nor the mathematical comparison surface. The MCP entry
+also skips PowerShell setup, consistent with diagnosis being entirely offline.
+
+## 2026-12-09 correction: route advice
+
+Tier `C` now means only that neither native writer accepts the input. Its `fallback`
+lists established rendering and reviewed donor options as `unassessed`; no translator
+success is promised. The compatibility `desktop` field remains present with
+`needed: false`, conditional user-authoring hints, and no automation steps. Diagnosis
+uses `review_routes` for unassessed alternatives rather than prescribing desktop work.
+These advisory changes neither start another route nor expand mathematical comparison.
+Centred `gathered` is supported by the writer; its diagnostic handling was addressed in
+the following correction. All automation stays silent; exhausted routes lead to a reported
+limitation or a user-created donor.
+
+## 2026-12-09 correction: multi-row diagnosis
+
+Diagnosis now builds supported expected structures through either native writer. It
+compares multi-row saved content, line boundaries, PILE alignment, explicit marker
+positions, effective sizes and explicit styles. A centred PILE is no longer an intrinsic
+failure: without expected TeX its intent is unknown; with supported `gathered` it passes.
+Real multi-row mismatches advise `native_multiline` rather than the single-row writer.
+Unverified TeX remains uncompared with conditional fallback advice. The change is read
+only and does not alter formula creation, document contents or numbering.

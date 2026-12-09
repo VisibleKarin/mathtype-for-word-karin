@@ -397,10 +397,19 @@ for _name, _description, _properties, _required, _read_only in (
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("diagnose_mathtype_equations",
      "Report what each saved DOCX MathType object's structure actually is, without Office and without changing "
-     "anything. Supply the render manifest to compare each object against the structure its TeX implies; then a "
+     "anything. Supply a schema-v1 equations manifest: entries with target selectors require the CURRENT DOCX's "
+     "source_sha256 and each target's part/index/native_sha256 from inspect_mathtype_equations. Without selectors, "
+     "only unique, exact saved TeX annotations associate requests with objects; array order never establishes a match. "
+     "Missing or ambiguous associations are reported as unmatched, with summary.ready false. Matched objects are "
+     "compared against the structure their TeX implies within the supported single/multi-row writer surface. "
+     "Supported aligned/split/bare rows and gathered compare row content, row count, alignment, exact native "
+     "marks, sizes and explicit styles; correct centring is not an intrinsic error. Without expected TeX, "
+     "PILE intent remains unknown and tex_compared is false. native_multiline advises the multi-row writer for "
+     "a proven mismatch. Within these limits, a "
      "dropped alignment or a matrix without column specification shows up as degraded even though the render "
-     "reported success. Returns per-object verdict, flags, and the channel that could still deliver it, so the "
-     "caller decides whether to keep the render, redo it with replace_mathtype_native_math, or take over the desktop.",
+     "reported success. Returns verdicts and advisory channels. review_routes means other routes are unassessed; "
+     "consider an applicable established renderer or faithful reviewed donor and verify output. Unsupported "
+     "comparison is not evidence that those routes failed. No result authorizes visible UI automation.",
      {"input_path": {"type": "string"}, "manifest_path": {"type": "string"}},
      ["input_path"], True),
     ("replace_mathtype_native_math",
@@ -408,27 +417,32 @@ for _name, _description, _properties, _required, _read_only in (
      "without Toggle TeX and without opening Office by hand. Supports fraction, radical (with or without index), "
      "subscript/superscript, sum and integral with both limits, lim with its condition, accents over a single "
      "character (hat, bar, vec, tilde, dot, ddot, breve), bold and roman style (\\mathbf, \\boldsymbol, \\bm, "
-     "\\mathrm - bold is typeface 135, so \\bm works here even though Toggle TeX cannot translate it), "
-     "the verified Greek letters, "
-     "operators and relations, and upright function names. One row per equation: multi-row relation alignment and "
-     "anything outside the surface (matrices, cases, accents MathType stores without an EMBELL record, a style "
+     "\\mathrm). Explicit font/style definitions distinguish upright bold \\mathbf from bold math \\bm/\\boldsymbol; "
+     "the target's Vector-Matrix font family is retained and font/weight/slant are checked after saving. "
+     "Also covers the verified Greek letters, operators and relations, and upright function names. "
+     "One row per equation; use replace_mathtype_native_multiline for supported multi-row blocks. "
+     "Prime notation, stretch delimiters, whole-template scripts and unbraced compound arguments are refused. "
+     "Other constructs outside the surface (matrices, cases, accents MathType stores without an EMBELL record, a style "
      "around a template) are "
      "refused instead of encoded, so the caller can fall "
-     "back to Toggle TeX, the native chain, or a supervised MathType session.",
+     "back to a supported existing Toggle TeX or reviewed donor route.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("replace_mathtype_native_multiline",
-     "Replace selected existing DOCX equations with a native MathType multi-row block aligned on the relation signs. "
+     "Replace selected existing DOCX equations with a native MathType multi-row block. "
      "The plan supplies TeX rows separated by a double backslash, optionally wrapped in begin/end aligned or split; "
      "each row goes through the single-row TeX surface, so a row may carry a fraction, radical, scripts, sum/integral, "
-     "lim, or an accent. MathType gets one PILE with relation alignment, which is why the equals signs line up instead of the "
-     "rows being centred like array cells. Centred stacks, several alignment points, matrices and cases are refused.",
+     "lim, or an accent. One top-level & per row becomes a nonprinting native alignment mark at that exact position; "
+     "without marks, the PILE uses automatic relation alignment. gathered creates a centred PILE. Several marks, mixed "
+     "marked/unmarked rows, marks inside templates, matrices and cases are refused before Office starts. "
+     "Refusal leaves established rendering and reviewed donor routes unassessed; it does not require desktop control.",
      {"input_path": {"type": "string"}, "output_path": {"type": "string"}, "manifest_path": {"type": "string"},
       "overwrite": {"type": "boolean", "default": False}}, ["input_path", "output_path", "manifest_path"], False),
     ("replace_mathtype_equation_beside",
      "Replace existing DOCX equations with a correct object built beside them and verified before the original is "
-     "removed. Toggle TeX renders the replacement in the run right after the target, so accents, matrices and "
-     "anything else outside the native writers can be produced; the original is dropped only when the new object "
+     "removed. Toggle TeX renders the replacement in the run right after the target, covering constructs such as "
+     "supported accents and matrices outside the native writers. It has its own TeX limits and does not promise "
+     "every native-writer refusal can be rendered. The original is dropped only when the new object "
      "parses, kept no untranslated command as red text, drew no replacement diamond and is not empty. The source "
      "file is never written, so a refused render leaves the equation exactly as it was - that is why this goes "
      "beside instead of editing the object in place, where a stray keystroke is unrecoverable. Size follows the "
@@ -438,9 +452,10 @@ for _name, _description, _properties, _required, _read_only in (
     ("classify_mathtype_tex",
      "Decide which composition tier a formula belongs to without MathType, Word or a document. A means the "
      "single-row native writer accepts the TeX as it is, B means only the multi-row writer does, and C means no "
-     "byte writer accepts it. A C result carries the refused construct, the reason and the hand-work that "
-     "replaces it, so the caller reports the limitation and takes the object over on the desktop instead of "
-     "attempting a route that cannot deliver it.",
+     "byte writer accepts it. A C result carries the refusal and unassessed fallback options: use marker rendering "
+     "for new/marked content, beside rendering for existing objects, or a faithful reviewed donor, and verify the "
+     "saved result. C does not mean MathType cannot render it or that an existing render failed. "
+     "desktop.needed stays false; keep automation silent and report remaining limitations rather than taking over UI.",
      {"tex": {"type": "string"}}, ["tex"], True),
 ):
     TOOLS.append({"name": _name, "description": _description,
@@ -1077,7 +1092,7 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     if name not in local and name not in actions:
         raise ValueError(f"Unknown tool: {name}")
     relative = [key for key in PATH_ARGUMENTS if arguments.get(key) and not Path(str(arguments[key])).is_absolute()]
-    offline = ("get_mathtype_render_status", "inspect_mathtype_equations", "replace_mathtype_equations",
+    offline = ("get_mathtype_render_status", "inspect_mathtype_equations", "diagnose_mathtype_equations", "replace_mathtype_equations",
                "classify_mathtype_tex")
     missing_powershell = None if relative or name in offline else _ensure_powershell()
     if relative:

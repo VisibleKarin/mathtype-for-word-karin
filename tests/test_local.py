@@ -15,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import mathtype_local as local
 import mcp_server
+import mtef_nodes
+import mtef_read
 from mtef_chain import build_chain_mtef, validate_chain_lines
 
 
@@ -276,6 +278,61 @@ class LocalEquationTests(unittest.TestCase):
                 "operations": [{"target": self.selector(self.src.objects[0]), "chain": chain,
                                 "full_size_pt": size}]}
         self.plan.write_text(json.dumps(plan), encoding="utf-8")
+
+    def test_unverified_multiline_alignment_never_starts_office_or_writes_output(self):
+        for tex in (r"x=1&=y \\ p+q=z", r"x&=y&=z \\ a&=b&=c",
+                    r"x=\frac{a&b}{c} \\ y&=z", r"x=1\&=y \\ p+q&=z"):
+            plan = {"schema_version": 1, "source_sha256": self.src.digest, "operations": [
+                {"target": self.selector(self.src.objects[0]), "tex": tex, "full_size_pt": 12}]}
+            self.plan.write_text(json.dumps(plan), encoding="utf-8")
+            with self.subTest(tex=tex):
+                result = local.native_multiline_equations(
+                    self.source, self.output, self.plan,
+                    bridge=lambda *args: self.fail("unverified alignment started Office"))
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["tier"], "C")
+                self.assertFalse(self.output.exists())
+                self.assertEqual(local.Package(self.source).digest, self.src.digest)
+
+    def test_native_bold_refuses_an_unknown_target_font_before_office(self):
+        plan = {"schema_version": 1, "source_sha256": self.src.digest, "operations": [
+            {"target": self.selector(self.src.objects[0]), "tex": r"\bm{x}", "full_size_pt": 12}]}
+        self.plan.write_text(json.dumps(plan), encoding="utf-8")
+        result = local.native_math_equations(
+            self.source, self.output, self.plan,
+            bridge=lambda *args: self.fail("unknown target font started Office"))
+        self.assertFalse(result["ok"])
+        self.assertIn("font", result["error"])
+        self.assertFalse(self.output.exists())
+
+    def test_native_parser_refusal_is_atomic_even_after_a_valid_operation(self):
+        for builder, bad in ((local.native_math_equations, r"\frac23^2"),
+                             (local.native_math_equations, r"\left(\frac{a}{b}\right)"),
+                             (local.native_math_equations, "x'"),
+                             (local.native_multiline_equations, r"x&=1\\y&=\frac23^2")):
+            good = r"x&=1\\y&=2" if builder is local.native_multiline_equations else "x=1"
+            plan = {"schema_version": 1, "source_sha256": self.src.digest, "operations": [
+                {"target": self.selector(self.src.objects[0]), "tex": good, "full_size_pt": 12},
+                {"target": self.selector(self.src.objects[1]), "tex": bad, "full_size_pt": 12}]}
+            self.plan.write_text(json.dumps(plan), encoding="utf-8")
+            with self.subTest(bad=bad):
+                result = builder(self.source, self.output, self.plan,
+                                 bridge=lambda *args: self.fail("refused TeX started Office"))
+                self.assertFalse(result["ok"])
+                self.assertEqual(result["tier"], "C")
+                self.assertFalse(self.output.exists())
+                self.assertEqual(local.Package(self.source).digest, self.src.digest)
+
+    def test_native_style_keeps_the_target_role_font_family(self):
+        # Independent minimal fixture: one Arial font, and role 7 assigned bold.
+        prefix = mtef_nodes.mtef_prefix(12)
+        start = mtef_read.read(prefix + b"\x01\x01\x00")["body_offset"]
+        raw = (prefix[:start] + b"\x11\x01Arial\x00" + prefix[start:-1] +
+               b"\x07\x00\x00\x00\x00\x00\x00\x01\x01\x01\x01\x00")
+        source = type("Source", (), {"data": {"native": compound(raw[1:])}})()
+        body = local._native_body(mtef_nodes.build_equation_mtef, source,
+                                  {"embedding": "native"}, r"\bm{x}", 12)
+        self.assertEqual(mtef_read.glyph_styles(mtef_read.read(body)["records"]), [("Arial", 3)])
 
     def test_native_chain_writes_relation_aligned_pile_and_preserves_rest(self):
         chain = ["x=1+2+3", "=3+3", "=6"]

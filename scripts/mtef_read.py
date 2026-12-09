@@ -192,8 +192,8 @@ class Walker:
                     self.trace.append(entry)
                     continue
                 if tag == 8:
-                    self.uint()
-                    self.u8()
+                    entry["font_index"] = self.uint()
+                    entry["style_bits"] = self.u8()
                     self.trace.append(entry)
                     continue
                 if tag == 9:
@@ -234,9 +234,10 @@ class Walker:
                     self.dimensions(self.u8())
                     styles = self.u8()
                     entry["styles"] = styles
+                    entry["style_definitions"] = []
                     for _ in range(styles):
-                        if self.u8() != 0:
-                            self.u8()
+                        font = self.uint()
+                        entry["style_definitions"].append((font, self.u8() if font else None))
                     self.trace.append(entry)
                     continue
                 if tag == 19:
@@ -252,7 +253,8 @@ class Walker:
                 head = self.b[self.i:self.i + len(annotation)].decode("latin-1")
                 if length > len(annotation) and head == annotation:
                     raw = self.b[self.i + len(annotation):self.i + length]
-                    entry["tex"] = raw.decode("latin-1").rstrip("\x00").strip()
+                    entry["tex_raw"] = raw.decode("latin-1").rstrip("\x00")
+                    entry["tex"] = entry["tex_raw"].strip()
                     self.tex = entry["tex"]
                 self.i += length
                 self.trace.append(entry)
@@ -329,17 +331,86 @@ def sized_skeleton(records) -> list[tuple]:
             for node in skeleton([r for r in records if r["name"] not in size_names])]
 
 
+def glyph_styles(records) -> list[tuple | None]:
+    """Resolve each glyph's font family and bold/italic bits, in stream order.
+
+    Positive typefaces are equation-local roles; negative values (biased by 128)
+    index FONT_STYLE_DEF records. Definitions may be inline, after EQN_PREFS.
+    Missing preference entries mean inherited defaults, not a known font/style.
+    """
+    fonts, explicit, roles, result = [], [], [], []
+    for record in records:
+        name = record["name"]
+        if name == "FONT_DEF":
+            fonts.append(record["font"])
+        elif name == "FONT_STYLE_DEF":
+            explicit.append((record["font_index"], record["style_bits"]))
+        elif name == "EQN_PREFS":
+            roles = record.get("style_definitions", [])
+        elif name == "CHAR":
+            face = record["typeface"] - 128
+            definitions = roles if face > 0 else explicit
+            index = abs(face) - 1
+            style = definitions[index] if 0 <= index < len(definitions) else None
+            if style and 0 < style[0] <= len(fonts) and style[1] is not None:
+                result.append((fonts[style[0] - 1], style[1]))
+            else:
+                result.append(None)
+    return result
+
+
+def role_font(records, role: int = 7) -> str:
+    """Read an equation-local role's font; do not guess from a role number alone."""
+    fonts = []
+    for record in records:
+        if record["name"] == "FONT_DEF":
+            fonts.append(record["font"])
+        elif record["name"] == "EQN_PREFS":
+            styles = record.get("style_definitions", [])
+            if 0 < role <= len(styles):
+                index, _ = styles[role - 1]
+                if 0 < index <= len(fonts):
+                    return fonts[index - 1]
+    raise MtefError(f"equation has no explicit font for style role {role}")
+
+
 def compare(generated: bytes, saved: bytes) -> dict:
-    """Compare structure, glyphs and effective sizes after MathType saves the object."""
+    """Compare structure, glyphs, effective sizes and declared font/style bindings on save."""
     generated_records, saved_records = read(generated)["records"], read(saved)["records"]
     left, right = sized_skeleton(generated_records), sized_skeleton(saved_records)
+    # Compare the styles the input actually specifies, not inherited defaults it
+    # leaves to MathType. A stable CHAR typeface does not prove stable font/slant.
+    expected_styles, actual_styles = glyph_styles(generated_records), glyph_styles(saved_records)
+    expected_faces = [r["typeface"] for r in generated_records if r["name"] == "CHAR"]
+    def with_styles(skeleton, styles):
+        index = 0
+        result = []
+        for node in skeleton:
+            if node[0] == "CHAR":
+                required = expected_styles[index] if index < len(expected_styles) else None
+                style = styles[index] if index < len(styles) else None
+                if required is not None and expected_faces[index] < 128:
+                    # MathType may renumber explicit font definitions on save, or
+                    # reuse an equivalent role. Compare the binding, not its ID.
+                    node = (node[0], "explicit_font", *node[2:])
+                node = (*node, style if required is not None else None)
+                index += 1
+            result.append(node)
+        return result
+    left, right = with_styles(left, expected_styles), with_styles(right, actual_styles)
     if left == right:
         def size_events(records):
             return [(r["name"], r.get("logical_size"), r.get("size_delta"), r.get("point_size_32nds_raw"))
                     for r in records if r["name"] in {"FULL", "SUB", "SUB2", "SYM", "SUBSYM", "SIZE"}]
         identical = (skeleton(generated_records) == skeleton(saved_records)
                      and size_events(generated_records) == size_events(saved_records))
-        normalized = None if identical else "redundant size records"
+        normalizations = []
+        if [r["typeface"] for r in generated_records if r["name"] == "CHAR"] != [
+                r["typeface"] for r in saved_records if r["name"] == "CHAR"]:
+            normalizations.append("equivalent font/style bindings")
+        if size_events(generated_records) != size_events(saved_records):
+            normalizations.append("redundant size records")
+        normalized = None if identical else "; ".join(normalizations) or None
         return {"same": True, "normalized": normalized, "generated_records": len(left),
                 "saved_records": len(right), "first_difference": None,
                 "generated": left[:16], "saved": right[:16]}

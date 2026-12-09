@@ -18,6 +18,18 @@ class ClassifyTests(unittest.TestCase):
         report = mtef_tier.classify(r"\begin{aligned} x &= 1 \\ &= 2 \end{aligned}")
         self.assertEqual(report["tier"], mtef_tier.TIER_MULTI)
         self.assertEqual(report["rows"], ["x= 1", "= 2"])
+        self.assertEqual(report["align"], "marker")
+
+    def test_non_relation_anchor_is_native_and_unmarked_relations_still_work(self):
+        self.assertEqual(mtef_tier.classify(r"a+b&+c \\ x&+y")["align"], "marker")
+        self.assertEqual(mtef_tier.classify(r"x=1 \\ =2")["align"], "relation")
+
+    def test_unverified_marker_shapes_refuse_with_the_alignment_reason(self):
+        for tex in (r"x&=1 \\ y=2", r"x_{a&b}=1 \\ y&=z"):
+            report = mtef_tier.classify(tex)
+            self.assertEqual(report["tier"], mtef_tier.TIER_DESKTOP)
+            self.assertEqual(report["construct"], "alignment-marker")
+            self.assertIn("source alignment", report["desktop"]["work"])
 
     def test_measured_accents_are_tier_a(self):
         for tex in (r"\hat{x}=1", r"\bar{y}", r"\vec{v}", r"\tilde{n}", r"\dot{q}",
@@ -30,7 +42,8 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(report["tier"], mtef_tier.TIER_DESKTOP)
         self.assertEqual(report["construct"], "accent")
         self.assertIn("EMBELL", report["reason"])
-        self.assertTrue(report["desktop"]["needed"])
+        self.assertFalse(report["desktop"]["needed"])
+        self.assertEqual(report["fallback"]["status"], "unassessed")
 
     def test_matrix_is_tier_c_with_matrix_work(self):
         report = mtef_tier.classify(r"\begin{matrix} a & b \\ c & d \end{matrix}")
@@ -61,12 +74,14 @@ class ClassifyTests(unittest.TestCase):
         for tex in (r"a=b \\ \\ =c", r"a+b \\ c+d"):
             desktop = mtef_tier.classify(tex)["desktop"]
             self.assertFalse(desktop["needed"], tex)
-            self.assertEqual(desktop["cheaper_fix"], "fix the TeX shape in the source")
+            self.assertEqual(desktop["cheaper_fix"], "review TeX against the source; correct only transcription errors")
 
-    def test_every_desktop_report_carries_three_or_more_steps(self):
+    def test_a_native_refusal_never_prescribes_desktop_steps(self):
         report = mtef_tier.classify(r"\acute{x}")
-        self.assertGreaterEqual(len(report["desktop"]["steps"]), 3)
-        self.assertIn("never press Cancel", " ".join(report["desktop"]["steps"]))
+        self.assertEqual(report["desktop"]["steps"], [])
+        self.assertEqual(report["desktop"]["status"], "conditional")
+        self.assertTrue(report["fallback"]["silent_only"])
+        self.assertTrue(report["fallback"]["validation_required"])
 
     def test_empty_tex_is_an_error_not_a_tier(self):
         self.assertFalse(mtef_tier.classify("")["ok"])
@@ -87,6 +102,7 @@ class RefusalPayloadTests(unittest.TestCase):
         self.assertEqual(payload["index"], 3)
         self.assertEqual(payload["refused"]["construct"], "accent")
         self.assertIn("steps", payload["desktop"])
+        self.assertEqual(payload["fallback"], payload["refused"]["fallback"])
 
 
 if __name__ == "__main__":

@@ -44,15 +44,16 @@ Everything above covers a fork that could **convert, replace and re-size** equat
 | Aspect | Original skill 1.4.3, and this fork before 2026-12-08 | This fork now |
 |---|---|---|
 | Producing a new equation | Only Toggle TeX: whatever MathType's translator cannot read is kept as red text | A native byte writer for a documented TeX subset, and multi-row blocks as one native `PILE` |
-| Choosing a route | Implicit; a render that reported success was assumed to be correct | `classify_mathtype_tex` dry-runs both writers and returns tier `A` (single row), `B` (multi-row) or `C` (neither), naming the refused construct before any Office session |
-| Multi-row alignment | `array{rcl}` as a TeX-compatible approximation whose relation alignment is not native | `align_a=4` `PILE` written directly, so equals signs align because the structure says so; `\begin{gathered}` becomes a centred `PILE` (`align_a=2`) |
-| Checking a saved object | Objects, markers and fields are validated; the saved equation's internals are not compared with its TeX | `diagnose_mathtype_equations` reads each saved object without Office and reports `ok` / `degraded` / `unreadable` with an advisory `suggested_channel` |
-| Constructs no writer covers | Report the limitation, or take over the desktop | `replace_mathtype_equation_beside` lets MathType build the replacement next to the original, verifies it, and only then removes the original — including its OLE part, preview and relationships |
+| Choosing a route | Implicit; a render that reported success was assumed to be correct | `classify_mathtype_tex` checks native-writer coverage: `A` (single row), `B` (multi-row), `C` (neither). `C` leaves established rendering and reviewed donor routes unassessed; it does not require desktop control |
+| Parser safeguards | Uses MathType's TeX translator. | Native arguments stop at their token/group boundary. Unverified primes, stretch delimiters and whole-template scripts are refused before writing, rather than silently approximated. |
+| Multi-row alignment | `array{rcl}` as a TeX-compatible approximation whose relation alignment is not native | One native `PILE`; one `&` per row becomes a native alignment mark at the specified position, including a second `=`. Without `&`, relation alignment is automatic; `gathered` centres the rows. Multiple marks or marks inside templates are refused. |
+| Checking a saved object | Objects, markers and fields are validated; the saved equation's internals are not compared with its TeX | `diagnose_mathtype_equations` reads saved structures without Office. TeX comparison requires reviewed object selectors or a unique, exact saved TeX annotation; ambiguous matches remain unresolved. Checks supported multi-row contents, row counts and alignment marks; reports mapping coverage, comparison status, verdict and advice |
+| Constructs no writer covers | Report the limitation, or take over the desktop | Where Toggle TeX supports the construct, `replace_mathtype_equation_beside` builds and checks a replacement next to the original, then removes the original and its unused parts; otherwise consider a faithful reviewed donor |
 | Accents | Word characters where possible, otherwise a supervised MathType session | Seven accents (`\hat \bar \vec \tilde \dot \ddot \breve`) written as `EMBELL` records inside the character |
-| Bold and roman | Manual styling; `\bm` was known to be untranslatable by Toggle TeX | `\mathbf`, `\boldsymbol`, `\bm` as typeface 135 and `\mathrm` as typeface 129, so bold italic is written directly and `\bm` is reachable |
+| Bold and roman | Manual styling; `\bm` was known to be untranslatable by Toggle TeX | Explicit styles distinguish upright bold `\mathbf{x}` from bold italic `\bm{x}` / `\boldsymbol{x}`, retain the target's bold-role font family, and verify font/weight/slant after saving. `\mathrm` keeps the roman role. |
 | Tools | 15 | 20 — the five new ones are `replace_mathtype_native_math`, `replace_mathtype_native_multiline`, `replace_mathtype_equation_beside`, `classify_mathtype_tex`, `diagnose_mathtype_equations` |
 
-The channels are tried in a fixed order — established routes first (Toggle TeX, donor replacement, Word characters), then the native single-row writer, then placeholder-then-bytes, then beside placement, then a desktop session — and only move on when the previous route fails its own check. Structure checks are advisory: they report, they never refuse a render on the user's behalf. The contract, the covered TeX surface and every refusal are in [native-math.md](skills/mathtype-for-word-karin/references/native-math.md); how MathType stores an equation, the measurements behind each decision, the wrong turns and the verification runs are in [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md); what is deliberately still missing is in [docs/open-items.md](docs/open-items.md).
+Choose a route for the task: established Toggle TeX, donor replacement and faithful Word characters retain priority; native writers cover supported single-row and multi-row structures, and beside placement offers Toggle TeX replacement for existing objects. A native-writer refusal does not invalidate other routes or a correct existing result. Verify saved content and appearance; if applicable silent routes cannot preserve the source, report the limitation or request a user-created MathType donor. Tool advice never authorizes visible desktop automation. Structure checks remain advisory. Coverage and routing details are in [native-math.md](skills/mathtype-for-word-karin/references/native-math.md), implementation evidence in [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md), and open gaps in [docs/open-items.md](docs/open-items.md).
 
 Illustrated explanations are planned for the future. The [inline-character boundary](skills/mathtype-for-word-karin/references/inline-representation.md) explains the accent case. Detailed inputs and limits are in the [workflow](skills/mathtype-for-word-karin/references/workflow-and-schema.md) and [local-edit guide](skills/mathtype-for-word-karin/references/local-equation-edits.md).
 
@@ -108,15 +109,16 @@ These changes were implemented **with Codex assistance** and remain experimental
 | 对比项 | 原 skill 1.4.3 及本 fork 在 2026-12-08 之前 | 本 fork 现在 |
 |---|---|---|
 | 凭空生成公式 | 只能靠 Toggle TeX：MathType 翻译不了的命令会留成红字 | 对一份有明确边界的 TeX 子集直接写原生字节；多行公式写成一份原生 `PILE` |
-| 选择通道 | 隐式：渲染报告成功就默认结果正确 | `classify_mathtype_tex` 对两个写入器做空跑，返回 `A`（单行）、`B`（多行）或 `C`（都不接），并在开 Office 之前点名被拒的构造 |
-| 多行对齐 | `array{rcl}` 只是 TeX 兼容的近似，关系符对齐并非原生 | 直接写 `align_a=4` 的 `PILE`，等号对齐是结构本身决定的；`\begin{gathered}` 写成居中 `PILE`（`align_a=2`） |
-| 检查已存对象 | 校验对象、标记和字段，但不把已存公式的内部与它的 TeX 对照 | `diagnose_mathtype_equations` 不开 Office 读出每个对象的真实结构，给出 `ok` / `degraded` / `unreadable` 与建议通道 |
-| 写入器不接的构造 | 报告限制，或接管桌面 | `replace_mathtype_equation_beside` 让 MathType 在原对象旁生成替换件，校验通过后才删原对象，并连带删掉它的 OLE part、预览和关系 |
+| 选择通道 | 隐式：渲染报告成功就默认结果正确 | `classify_mathtype_tex` 只检查原生写入器：`A`（单行）、`B`（多行）、`C`（都不接）。`C` 不否定原有转换或经核对的 donor 替换，也不要求接管桌面 |
+| 解析防错 | 使用 MathType 的 TeX 翻译器 | 原生参数按单个记号或花括号组读取；未验证的 prime、伸缩括号及整模板上下标会在写入前拒绝，避免静默近似或误读。 |
+| 多行对齐 | `array{rcl}` 只是 TeX 兼容的近似，关系符对齐并非原生 | 写成一份原生 `PILE`；每行一个 `&` 转为原生对齐标记，可指定第二个等号等位置。不写 `&` 时自动按关系符对齐；`gathered` 各行居中。多个标记或模板内部标记会被拒绝。 |
+| 检查已存对象 | 校验对象、标记和字段，但不把已存公式的内部与它的 TeX 对照 | `diagnose_mathtype_equations` 不开 Office 读取已存结构；与 TeX 对照时，须有经核对的对象选择器或唯一且完全一致的已存 TeX 注释，歧义保持为未匹配。对支持的多行公式核对行内容、行数与对齐标记，并报告对应覆盖情况、是否实际对照、判定及建议通道 |
+| 写入器不接的构造 | 报告限制，或接管桌面 | 对 Toggle TeX 能翻译的构造，`replace_mathtype_equation_beside` 在原对象旁生成并检查替换件，通过后才删原对象及其不再使用的关联部分；其它情况考虑经核对的忠实 donor |
 | 重音 | 能用 Word 字符就用，否则人工进 MathType | 七种重音（`\hat \bar \vec \tilde \dot \ddot \breve`）写成字符内部的 `EMBELL` 记录 |
-| 加粗与正体 | 手动设样式；已知 `\bm` 无法被 Toggle TeX 翻译 | `\mathbf`、`\boldsymbol`、`\bm` 写 typeface 135，`\mathrm` 写 typeface 129，因此粗斜体可直接写入，`\bm` 也能走原生路线 |
+| 加粗与正体 | 手动设样式；已知 `\bm` 无法被 Toggle TeX 翻译 | 用显式样式区分粗直体 `\mathbf{x}` 与粗斜体 `\bm{x}`／`\boldsymbol{x}`，沿用目标公式加粗样式的字体族，保存后核对字体、粗细与斜体状态；`\mathrm` 沿用正体样式。 |
 | 工具数 | 15 | 20，新增的五个是 `replace_mathtype_native_math`、`replace_mathtype_native_multiline`、`replace_mathtype_equation_beside`、`classify_mathtype_tex`、`diagnose_mathtype_equations` |
 
-通道按固定顺序尝试：先原有路线（Toggle TeX、donor 替换、Word 字符），再一次原生单行写入、占位对象再写字节、旁置替换，最后才是桌面接管；只有上一条没通过它自己的检查才往下走。结构检查只作提示，不替调用方否决一次渲染。可用 TeX 范围与每一条拒收理由见 [native-math.md](skills/mathtype-for-word-karin/references/native-math.md)；MathType 如何存储公式、每个判断背后的实测、走过的弯路与验证记录见 [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md)；故意没做的部分见 [docs/open-items.md](docs/open-items.md)。
+按任务选择适用路线：原有 Toggle TeX、donor 替换和忠实复原的 Word 字符仍优先；原生写入器补充支持范围内的单行及多行结构，旁置替换则用于通过 Toggle TeX 替换已有对象。新写入器拒绝某种写法，不代表其它路线不可用，也不代表已有结果有错。保存后仍须核对内容和外观；适用的静默路线无法复原时，报告限制，或请用户提供手工制作的 MathType donor。工具建议不授权接管桌面。结构诊断仍只作提示。可用范围与路线说明见 [native-math.md](skills/mathtype-for-word-karin/references/native-math.md)，实现与实测见 [docs/native-math-implementation-261208.md](docs/native-math-implementation-261208.md)，尚未支持的部分见 [docs/open-items.md](docs/open-items.md)。
 
 （图片说明待未来加入）
 

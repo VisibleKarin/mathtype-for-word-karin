@@ -22,7 +22,7 @@ from xml.etree import ElementTree as ET
 from urllib.parse import unquote
 
 from mtef_chain import build_chain_mtef, chain_mathml_rows, validate_chain_lines
-from mtef_multiline import ALIGN_CENTRE, build_multiline_mtef, row_texts, stack_rows
+from mtef_multiline import alignment_kind, build_multiline_mtef, row_texts, stack_rows
 from mtef_nodes import MtefUnsupported, build_equation_mtef
 import mtef_beside
 import mtef_diagnose
@@ -372,6 +372,83 @@ def inspect_document(document_path):
             "equations": p.rows(), "scope": "DOCX package; no Office session or internal Full-size readback"}
 
 
+def _diagnosis_mapping(package, rows, plan, annotations):
+    """Bind requests by snapshot-checked targets or unique exact TeX provenance.
+
+    Never use document/manifest order or mathematical structure to guess a match.
+    The saved TeX annotation records input provenance, not the correctness of its
+    associated MTEF or its placement; source placement needs reviewed targets.
+    """
+    if plan is None:
+        return {}, [], "no-manifest", None
+    if not isinstance(plan, dict) or type(plan.get("schema_version")) is not int or plan["schema_version"] != 1:
+        raise ValueError("Diagnosis manifest requires schema_version 1.")
+    equations = plan.get("equations")
+    if not isinstance(equations, list):
+        raise ValueError("Diagnosis manifest needs an equations array.")
+    ids = set()
+    for index, entry in enumerate(equations, 1):
+        if not isinstance(entry, dict) or not isinstance(entry.get("tex"), str) or not entry["tex"].strip():
+            raise ValueError(f"Diagnosis equation {index} needs a nonempty TeX string.")
+        if "id" in entry:
+            ident = entry["id"]
+            if not isinstance(ident, str) or not ident.strip() or ident in ids:
+                raise ValueError("Diagnosis equation IDs must be nonempty, unique strings.")
+            ids.add(ident)
+    explicit = any("target" in entry for entry in equations)
+    if explicit and "source_sha256" not in plan:
+        raise ValueError("Explicit diagnosis targets require the diagnosed document's source_sha256.")
+    if "source_sha256" in plan and plan["source_sha256"] != package.digest:
+        raise ValueError("Diagnosis source SHA-256 changed; inspect the document and review the mapping again.")
+
+    row_keys = {(row["part"], row["index"]) for row in rows}
+    matches, used = {}, set()
+    for index, entry in enumerate(equations):
+        if "target" not in entry:
+            continue
+        selector = entry["target"]
+        if (not isinstance(selector, dict) or not set(selector) <= {"part", "index", "native_sha256"}
+                or not {"index", "native_sha256"} <= set(selector)):
+            raise ValueError("Diagnosis targets require index and native_sha256, with optional part.")
+        row = package.target(selector)
+        key = row["part"], row["index"]
+        if key not in row_keys:
+            raise ValueError("Diagnosis mapping currently covers main-document equations only.")
+        if key in matches:
+            raise ValueError("Duplicate diagnosis target: one object cannot receive two requests.")
+        matches[key] = (index, entry, "target")
+        used.add(index)
+
+    objects_by_tex, requests_by_tex = {}, {}
+    for row in rows:
+        key = row["part"], row["index"]
+        annotation = annotations.get(key)
+        if key not in matches and annotation is not None:
+            objects_by_tex.setdefault(annotation, []).append(key)
+    for index, entry in enumerate(equations):
+        if index not in used:
+            requests_by_tex.setdefault(entry["tex"], []).append(index)
+    issues = []
+    for tex, indexes in requests_by_tex.items():
+        candidates = objects_by_tex.get(tex, [])
+        if len(indexes) == 1 and len(candidates) == 1:
+            index = indexes[0]
+            matches[candidates[0]] = (index, equations[index], "tex-annotation")
+            used.add(index)
+            continue
+        reason = "no exact unique saved TeX annotation" if not candidates else "ambiguous saved TeX/request provenance"
+        for index in indexes:
+            issues.append({"manifest_index": index + 1, "manifest_id": equations[index].get("id"),
+                           "reason": reason,
+                           "candidates": [{"part": key[0], "index": key[1]} for key in candidates]})
+    methods = {match[2] for match in matches.values()}
+    method = (next(iter(methods)) if len(methods) == 1 else "mixed" if methods
+              else "unmatched" if equations else "no-requests")
+    coverage = {"requested_equations": len(equations), "matched_equations": len(used),
+                "unmatched_equations": len(issues), "complete": not issues}
+    return matches, issues, method, coverage
+
+
 def diagnose_document(document_path, manifest_path=None):
     """Report what each saved object's structure actually is. Read-only by construction.
 
@@ -382,42 +459,61 @@ def diagnose_document(document_path, manifest_path=None):
     """
     p = Package(document_path)
     main = [row for row in p.objects if row["part"] == MAIN]
-    texts = None
-    mapping = "no-manifest"
-    if manifest_path:
-        plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig"))
-        if not isinstance(plan, dict) or plan.get("schema_version") != 1:
-            raise ValueError("Diagnosis manifest requires schema_version 1.")
-        equations = plan.get("equations")
-        if not isinstance(equations, list):
-            raise ValueError("Diagnosis manifest needs an equations array.")
-        texts = [eq.get("tex") for eq in equations]
-        if len(texts) == len(main):
-            mapping = "equation-order"
-        else:
-            mapping = f"count-mismatch ({len(texts)} equations, {len(main)} objects); TeX not matched"
+    plan = json.loads(Path(manifest_path).read_text(encoding="utf-8-sig")) if manifest_path else None
+    if manifest_path and plan is None:
+        raise ValueError("Diagnosis manifest requires schema_version 1.")
+    annotations = {}
+    for row in main:
+        key = row["part"], row["index"]
+        try:
+            parsed = mtef_read.read(mtef(p.data[row["embedding"]]))
+            entries = [r for r in parsed["records"] if "tex_raw" in r]
+            annotations[key] = entries[0]["tex_raw"] if len(entries) == 1 and entries[0]["tex_raw"].strip() else None
+        except Exception:
+            # An unreadable stream must remain a per-object finding. It cannot
+            # supply evidence for an automatic manifest association.
+            annotations[key] = None
+    matches, issues, mapping, coverage = _diagnosis_mapping(p, main, plan, annotations)
 
     reports = []
-    for index, row in enumerate(main, start=1):
-        tex = texts[index - 1] if mapping == "equation-order" else None
+    for row in main:
+        key = row["part"], row["index"]
+        match = matches.get(key)
+        tex = match[1]["tex"] if match else None
         try:
             saved = mtef(p.data[row["embedding"]])
         except Exception as exc:
-            reports.append({"index": index, "native_sha256": row["native_sha256"],
-                            "verdict": mtef_diagnose.UNREADABLE, "flags": [],
-                            "tex_compared": False, "tex_surface": None,
-                            "suggested_channel": mtef_diagnose.DESKTOP,
-                            "reason": f"not an MTEF 5 object: {exc}"})
-            continue
-        report = mtef_diagnose.diagnose(saved, tex)
-        report["index"] = index
+            report = {"verdict": mtef_diagnose.UNREADABLE, "flags": [],
+                      "tex_compared": False, "tex_surface": None,
+                      "suggested_channel": mtef_diagnose.REVIEW_ROUTES if tex else mtef_diagnose.SUPPLY_TEX,
+                      "fallback": mtef_tier.fallback_advice(),
+                      "reason": f"not an MTEF 5 object: {exc}"}
+        else:
+            report = mtef_diagnose.diagnose(saved, tex)
+        report["part"] = row["part"]
+        report["index"] = row["index"]
         report["native_sha256"] = row["native_sha256"]
+        report["recorded_tex"] = annotations[key]
+        report["mapping_status"] = ("matched" if match else "no-manifest" if plan is None
+                                    else "unmatched" if issues else "not-requested")
+        report["mapping_method"] = match[2] if match else None
+        report["manifest_index"] = match[0] + 1 if match else None
+        report["manifest_id"] = match[1].get("id") if match else None
+        if plan is not None and not match and issues and report["verdict"] != mtef_diagnose.UNREADABLE:
+            report["suggested_channel"] = mtef_diagnose.SUPPLY_TEX
+            report["reason"] = "No proven manifest mapping; only intrinsic checks ran. Supply reviewed snapshot-bound targets."
         reports.append(report)
 
+    summary = mtef_diagnose.summarize(reports)
+    summary["manifest_mapping_complete"] = coverage["complete"] if coverage is not None else None
+    if coverage is not None and not coverage["complete"]:
+        summary["ready"] = False
+    if sha(p.path.read_bytes()) != p.digest:
+        raise ValueError("Source changed during diagnosis; inspect the current document and retry the mapping.")
     return {"ok": True, "document_path": str(p.path), "source_sha256": p.digest,
             "manifest_mapping": mapping, "equations": reports,
-            "summary": mtef_diagnose.summarize(reports),
-            "scope": "DOCX package read only; nothing rewritten, no Office session"}
+            "mapping_coverage": coverage, "mapping_issues": issues, "summary": summary,
+            "scope": "Main-document DOCX objects, read only; nothing rewritten, no Office session"}
 
 
 def read_plan(path, source):
@@ -771,6 +867,29 @@ def native_chain_equations(input_path, output_path, manifest_path, overwrite=Fal
         return _publish(source, output_path, pairs, overwrite, evidence)
 
 
+def _native_body(builder, source, target, tex, size):
+    """Resolve the target's bold-role font only for explicit styled input.
+
+    Keep static refusals first. Never silently guess a replacement font family
+    when an existing object's style information cannot be read.
+    """
+    body = builder(tex, size)
+    records = mtef_read.read(body)["records"]
+    if any(r["name"] == "CHAR" and r["typeface"] < 128 for r in records):
+        try:
+            original = mtef_read.read(mtef(source.data[target["embedding"]]))["records"]
+            font = mtef_read.role_font(original)
+        except (ValueError, mtef_read.MtefError) as exc:
+            raise MtefUnsupported(f"cannot resolve the target's explicit style font: {exc}") from exc
+        body = builder(tex, size, style_font=font)
+    return body
+
+
+def _style_evidence(body):
+    styles = {style for style in mtef_read.glyph_styles(mtef_read.read(body)["records"]) if style is not None}
+    return [{"font": font, "bold": bool(bits & 1), "italic": bool(bits & 2)} for font, bits in sorted(styles)]
+
+
 def native_math_equations(input_path, output_path, manifest_path, overwrite=False, bridge=None):
     """Replace selected placeholder equations with a native MTEF equation built from TeX.
 
@@ -808,9 +927,10 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
         if target["part"] != MAIN:
             raise ValueError("Native-math replacement currently supports main-document inline equations only.")
         try:
-            body = build_equation_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
+            body = _native_body(build_equation_mtef, source, target, op["tex"],
+                                10.5 if size == "match_context" else float(size))
         except MtefUnsupported as exc:
-            # Which construct was refused, and what replaces it by hand, comes back with the refusal
+            # The refused construct and unassessed fallback options come back with the refusal
             # so the caller can tell the user instead of parsing an error string.
             return mtef_tier.refusal(op["tex"], exc, target["index"])
         jobs.append((target, size, op["tex"], body))
@@ -857,6 +977,7 @@ def native_math_equations(input_path, output_path, manifest_path, overwrite=Fals
             pairs.append((target, donor, replacement))
             evidence.append({"index": index, "tex": tex, "saved_full_size_pt": actual,
                              "native_records": diff["saved_records"], "structure_readback": "mtef_records",
+                             "verified_explicit_styles": _style_evidence(body),
                              "clipboard_used": False, "saved_native_sha256": replacement["native_sha256"]})
         return _publish(source, output_path, pairs, overwrite, evidence)
 
@@ -867,8 +988,8 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
     Rows are TeX: ``\\\\`` separates them, a surrounding ``\\begin{aligned}`` is optional and
     stripped, and each row is parsed by the single-row writer's TeX subset, so a row may hold
     a fraction, radical, scripts, an n-ary operator or ``\\lim``. One PILE per equation:
-    ``align_a=4`` makes every row's relation signs line up, and ``\\begin{gathered}`` asks for
-    the centred form instead (``align_a=2``), for blocks that have no relation to align on.
+    ``align_a=4`` aligns on one explicit native mark per row when ``&`` is present, otherwise
+    on a relation sign. ``\\begin{gathered}`` asks for the centred form (``align_a=2``).
     """
     source = Package(input_path)
     _output_path(source, output_path, overwrite)
@@ -898,12 +1019,12 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
         if target["part"] != MAIN:
             raise ValueError("Native-multiline replacement currently supports main-document inline equations only.")
         try:
-            body = build_multiline_mtef(op["tex"], 10.5 if size == "match_context" else float(size))
-            align_a, rows = stack_rows(op["tex"])
+            body = _native_body(build_multiline_mtef, source, target, op["tex"],
+                                10.5 if size == "match_context" else float(size))
+            _, rows = stack_rows(op["tex"])
         except MtefUnsupported as exc:
             return mtef_tier.refusal(op["tex"], exc, target["index"])
-        jobs.append((target, size, op["tex"], rows, body,
-                     "centre" if align_a == ALIGN_CENTRE else "relation"))
+        jobs.append((target, size, op["tex"], rows, body, alignment_kind(op["tex"])))
 
     with tempfile.TemporaryDirectory(prefix="mathtype-native-multiline-") as folder:
         work = Path(folder)
@@ -954,6 +1075,7 @@ def native_multiline_equations(input_path, output_path, manifest_path, overwrite
                              "saved_full_size_pt": actual, "structure_readback": "mtef_records",
                              "row_text_readback": "mathml" if plain else "structure-only",
                              "native_alignment": align, "clipboard_used": False,
+                             "verified_explicit_styles": _style_evidence(body),
                              "saved_native_sha256": replacement["native_sha256"]})
         return _publish(source, output_path, pairs, overwrite, evidence)
 
@@ -1067,7 +1189,9 @@ def beside_equations(input_path, output_path, manifest_path, overwrite=False, br
             return {"ok": False, "action": "beside", "verified": False, "removed_original": 0,
                     "source_untouched": True, "render": rendered,
                     "next": "Nothing was removed and the source was not written: the render runs on a "
-                            "copy. Rewrite the TeX, or take the object over by hand."}
+                            "copy. Review the TeX against the source and correct transcription errors only. "
+                            "Consider a faithful reviewed MathType donor; otherwise report the limitation. "
+                            "This failure does not authorize visible UI automation."}
 
         # 3. Read both objects back before anything is removed.
         built = Package(carrier)

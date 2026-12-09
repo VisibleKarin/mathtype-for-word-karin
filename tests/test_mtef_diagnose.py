@@ -29,6 +29,21 @@ def matrix_mtef(rows, columns, cells=1, justification=1):
 
 
 class DiagnoseTests(unittest.TestCase):
+    def test_wrong_bold_slant_is_degraded_even_when_glyphs_match(self):
+        wrong = bytearray(built(r"\bm{x}"))
+        definition = next(r for r in mtef_read.read(wrong)["records"]
+                          if r["name"] == "FONT_STYLE_DEF" and r["style_bits"] == 3)
+        wrong[definition["offset"] + 2] = 1
+        report = mtef_diagnose.diagnose(bytes(wrong), r"\bm{x}")
+        self.assertEqual(report["verdict"], mtef_diagnose.DEGRADED)
+        self.assertEqual(report["suggested_channel"], mtef_diagnose.NATIVE_MATH)
+
+    def test_explicit_nondefault_font_is_checked_without_forcing_times(self):
+        payload = mtef_nodes.build_equation_mtef(r"\bm{x}", style_font="Arial")
+        report = mtef_diagnose.diagnose(payload, r"\bm{x}")
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertTrue(report["tex_compared"])
+
     def test_matching_tex_is_ok_and_kept(self):
         report = mtef_diagnose.diagnose(built(r"\frac{x}{y}"), r"\frac{x}{y}")
         self.assertEqual(report["verdict"], mtef_diagnose.OK)
@@ -42,24 +57,27 @@ class DiagnoseTests(unittest.TestCase):
         self.assertEqual(report["suggested_channel"], mtef_diagnose.NATIVE_MATH)
         self.assertTrue(report["missing"])
 
-    def test_tex_outside_the_surface_points_at_the_desktop(self):
+    def test_tex_outside_the_surface_keeps_other_routes_open(self):
         report = mtef_diagnose.diagnose(built(r"x+y"), r"\begin{matrix}a&b\end{matrix}")
         self.assertFalse(report["tex_surface"])
-        self.assertEqual(report["suggested_channel"], mtef_diagnose.DESKTOP)
+        self.assertEqual(report["suggested_channel"], mtef_diagnose.REVIEW_ROUTES)
+        self.assertEqual(report["fallback"]["status"], "unassessed")
 
     def test_unparsable_stream_is_unreadable_not_an_exception(self):
         report = mtef_diagnose.diagnose(b"\x01\x02\x03", r"x")
         self.assertEqual(report["verdict"], mtef_diagnose.UNREADABLE)
-        self.assertEqual(report["suggested_channel"], mtef_diagnose.DESKTOP)
+        self.assertEqual(report["suggested_channel"], mtef_diagnose.REVIEW_ROUTES)
 
-    def test_centered_pile_is_flagged(self):
+    def test_centered_pile_without_source_is_unknown_not_degraded(self):
         centered = mtef_nodes.wrap_mtef(mtef_nodes.build_body(
             [mtef_nodes.pile(2, 0, [mtef_nodes.line([mtef_nodes.char("x")]),
                                     mtef_nodes.line([mtef_nodes.char("y")])])]), 10.5)
         report = mtef_diagnose.diagnose(centered)
         codes = [flag["code"] for flag in report["flags"]]
-        self.assertIn("pile-centered", codes)
-        self.assertEqual(report["verdict"], mtef_diagnose.DEGRADED)
+        self.assertNotIn("pile-centered", codes)
+        self.assertEqual(report["verdict"], mtef_diagnose.OK)
+        self.assertFalse(report["tex_compared"])
+        self.assertEqual(report["notes"][0]["code"], "pile-intent-unknown")
         # Without the requested TeX the surface is unknown, so no channel can be promised.
         self.assertEqual(report["suggested_channel"], mtef_diagnose.SUPPLY_TEX)
 
@@ -98,8 +116,8 @@ class DiagnoseTests(unittest.TestCase):
         self.assertEqual(report["verdict"], mtef_diagnose.OK)
         self.assertEqual(report["tex_compared_via"], "matrix-grid")
         self.assertEqual(report["flags"], [])
-        # No byte-level writer builds matrices, so a rebuild is still desktop work.
-        self.assertEqual(report["suggested_channel"], mtef_diagnose.DESKTOP)
+        # Missing native-writer coverage is not evidence that the saved grid needs rebuilding.
+        self.assertEqual(report["suggested_channel"], mtef_diagnose.REVIEW_ROUTES)
 
     def test_matrix_grid_mismatch_is_degraded(self):
         report = mtef_diagnose.diagnose(matrix_mtef(2, 2, cells=4),

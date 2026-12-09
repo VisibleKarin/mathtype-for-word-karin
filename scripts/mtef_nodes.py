@@ -1,17 +1,19 @@
 """Controlled MTEF 5 writer for MathType-native equations.
 
-The template and character layouts were sampled from objects MathType 7.8.2.441 wrote
+The original template and character layouts were sampled from objects MathType 7.8.2.441 wrote
 itself through Toggle TeX on 2026-12-08 (see
 ``构造模板采集-261208/mtef-template-library.json`` and ``char-table.json``), not
 from a reading of the MTEF specification. The template selectors, slot orders
 and the Symbol-font slot byte that each operator carries are therefore
 reproducible rather than inferred. Size transitions are emitted from row/template
 contexts and checked against MathType's own nested-formula output; a template END
-does not restore the stream-wide size state.
+does not restore the stream-wide size state. Explicit font/style bindings were added on
+2026-12-09 and verified through SDK save/reopen and actual PDF font faces; role 135 alone
+does not determine weight or slant.
 
 Supported surface today:
 
-* characters: ASCII letters (italic 131), digits (136), punctuation (130),
+* characters: ASCII letters (italic 131), digits (136), fixed punctuation (130),
   lower Greek (132), upper Greek (133), operators and relations (134)
 * fraction, radical (with optional index), subscript, superscript,
   subscript+superscript
@@ -19,8 +21,9 @@ Supported surface today:
   condition
 * accents over a single character: ``\\hat``, ``\\bar``, ``\\vec``, ``\\tilde``,
   ``\\dot``, ``\\ddot``, ``\\breve``
-* bold and roman style: ``\\mathbf``, ``\\boldsymbol``, ``\\bm`` (typeface 135) and ``\\mathrm``
-  (typeface 129), which MathType stores as another typeface, not as a style wrapper
+* explicit bold/italic style: ``\\mathbf`` (bold upright), ``\\boldsymbol`` / ``\\bm``
+  (bold math, italic for Latin variables and lower Greek), and ``\\mathrm`` (role 129).
+  Bold uses equation-local FONT_STYLE_DEF bindings, not the mutable Vector-Matrix role 135.
 
 Every accent byte is measured too: the ``EMBELL`` record that carries it sits inside
 the ``CHAR`` record (``options`` bit 0 set), and the type code came from rendering each
@@ -52,16 +55,22 @@ TYPEFACE_GREEK = 132
 TYPEFACE_GREEK_UPPER = 133
 TYPEFACE_OPERATOR = 134
 TYPEFACE_NUMBER = 136
-TYPEFACE_BOLD = 135
+TYPEFACE_BOLD = 127          # explicit font/style definition 1: bold upright
+TYPEFACE_BOLD_ITALIC = 126   # explicit font/style definition 2: bold italic
 TYPEFACE_ROMAN = 129
+DEFAULT_STYLE_FONT = "Times New Roman"
+# Native nonprinting alignment mark: verified SDK save/reopen and PDF alignment.
+TYPEFACE_MARKER = 151
+ALIGNMENT_MARK = 0xEF00
 
-#: style command -> the typeface MathType gives the characters inside it (measured)
-TEX_STYLES = {"mathbf": TYPEFACE_BOLD, "boldsymbol": TYPEFACE_BOLD, "bm": TYPEFACE_BOLD,
+#: style command -> verified explicit native font/style binding, or the existing roman role
+TEX_STYLES = {"mathbf": TYPEFACE_BOLD, "boldsymbol": TYPEFACE_BOLD_ITALIC, "bm": TYPEFACE_BOLD_ITALIC,
               "mathrm": TYPEFACE_ROMAN}
 
 #: which source typefaces each style has actually been seen to cover
 RESTYLE_COVERAGE = {
     TYPEFACE_BOLD: (TYPEFACE_VARIABLE, TYPEFACE_GREEK, TYPEFACE_GREEK_UPPER, TYPEFACE_NUMBER),
+    TYPEFACE_BOLD_ITALIC: (TYPEFACE_VARIABLE, TYPEFACE_GREEK, TYPEFACE_GREEK_UPPER, TYPEFACE_NUMBER),
     TYPEFACE_ROMAN: (TYPEFACE_VARIABLE, TYPEFACE_NUMBER),
 }
 
@@ -103,6 +112,12 @@ TEX_SYMBOLS = {
 TEX_FUNCTIONS = {"sin", "cos", "tan", "cot", "log", "ln", "exp", "max", "min"}
 
 NARY_SELECTORS = {"sum": SUM, "int": INTEGRAL}
+PRIME_CHARACTERS = "'′″‴⁗"
+PRIME_UNSUPPORTED = ("mathematical prime notation is not implemented by the native writer; "
+                     "preserve it through Toggle TeX or a reviewed donor, not a literal apostrophe")
+# These TeX tokens are not literal mathematical characters. Do not print them
+# when their syntax/meaning is outside the verified front end.
+UNSUPPORTED_LITERAL_TEX = frozenset('$%#~`"')
 
 
 class MtefUnsupported(ValueError):
@@ -127,10 +142,16 @@ def tmpl(selector: int, children: Sequence[tuple], variation: int = 0,
 
 
 def char(ch: str, first_of_function: bool = False) -> tuple:
+    if not isinstance(ch, str) or len(ch) != 1:
+        raise MtefUnsupported("a native character must be exactly one character")
+    if ch in PRIME_CHARACTERS:
+        raise MtefUnsupported(PRIME_UNSUPPORTED)
+    if ch in UNSUPPORTED_LITERAL_TEX or ord(ch) < 32 or ord(ch) == 127:
+        raise MtefUnsupported(f"unsupported literal TeX token {ch!r}; it cannot be emitted as ordinary text")
     if ch in SYMBOL_CHARACTERS:
         typeface, slot = SYMBOL_CHARACTERS[ch]
         return ("char", 4, typeface, ord(ch), slot)
-    if ch.isdigit():
+    if ch in "0123456789":
         return ("char", 0, TYPEFACE_NUMBER, ord(ch), None)
     if ch.isalpha() and ord(ch) < 128:
         options = 2 if first_of_function else 0
@@ -143,6 +164,11 @@ def char(ch: str, first_of_function: bool = False) -> tuple:
 def function_char(letter: str, first: bool) -> tuple:
     """A function name letter: upright 130, with the harvested 0x02 flag on the first."""
     return ("char", 2 if first else 0, TYPEFACE_TEXT, ord(letter), None)
+
+
+def alignment_mark() -> tuple:
+    """MathType's nonprinting alignment mark, not a visible ampersand or a space."""
+    return ("char", 0, TYPEFACE_MARKER, ALIGNMENT_MARK, None)
 
 
 SUB = ("plain", 11)
@@ -172,12 +198,11 @@ def accent(code: int, inner: tuple) -> tuple:
 
 
 def restyle(node: tuple, typeface: int) -> tuple:
-    """Give a character another typeface the way MathType stores it.
+    """Bind explicit weight/slant, not a mutable MathType Vector-Matrix role.
 
-    Measured: ``\\mathbf{x}`` is one CHAR with typeface 135 and no Symbol slot byte, and
-    ``\\mathbf{\\alpha}`` is the same typeface with the Unicode code - so a styled character
-    keeps its code and loses the slot. Operators are left alone: ``\\mathbf{+}`` comes back as
-    the plain 134 operator.
+    Negative typefaces reference FONT_STYLE_DEF records in the equation itself.
+    Bold math variables/lower Greek are italic; numbers/upper Greek remain upright.
+    As in MathType's translator, mathbf leaves operators in their own role.
     """
     kind = node[0]
     if kind == "accent":
@@ -190,12 +215,14 @@ def restyle(node: tuple, typeface: int) -> tuple:
         if typeface == TYPEFACE_BOLD:
             return node
         raise MtefUnsupported(
-            "\\mathrm around an operator is not measured; only \\mathbf leaves operators alone")
+            "style around an operator is not verified; only \\mathbf leaves operators alone")
     #: what has actually been seen, per style: bold covers letters, digits and Greek, roman only
     #: letters and digits
     if current not in RESTYLE_COVERAGE.get(typeface, ()):
         raise MtefUnsupported(
             f"no measured typeface {typeface} form for a character of typeface {current}")
+    if typeface == TYPEFACE_BOLD_ITALIC and current in (TYPEFACE_NUMBER, TYPEFACE_GREEK_UPPER):
+        typeface = TYPEFACE_BOLD
     return ("char", options & ~0x04, typeface, code, None)
 
 
@@ -255,19 +282,36 @@ def build_body(nodes: Sequence[tuple]) -> bytes:
     return emit(line(nodes))
 
 
-def mtef_prefix(full_size_pt: float = 10.5) -> bytes:
+def mtef_prefix(full_size_pt: float = 10.5, *, style_font: str | None = None) -> bytes:
     """Everything before the record body: version block, application, preferences."""
     if isinstance(full_size_pt, bool) or not isinstance(full_size_pt, (int, float)):
         raise MtefUnsupported("full_size_pt must be a finite number between 1 and 127")
     if not 1 <= full_size_pt <= 127:
         raise MtefUnsupported("full_size_pt must be between 1 and 127")
     header = b"\x05\x01\x00\x07\x08DSMT7\x00\x00"
+    if style_font is not None:
+        if (not isinstance(style_font, str) or not style_font.strip() or len(style_font) > 128
+                or any(not 32 <= ord(ch) < 127 for ch in style_font)):
+            raise MtefUnsupported("explicit style font must be a known ASCII font family, without control characters")
+        # MTCode encoding, one font family, two explicit weight/slant definitions.
+        # These are object-local; no user style or global MathType preference is changed.
+        header += b"\x11\x01" + style_font.encode("ascii") + b"\x00\x08\x01\x01\x08\x01\x03"
     preferences = b"\x12\x00\x01" + _size_dimension(float(full_size_pt)) + b"\x00\x00"
     return header + preferences
 
 
-def wrap_mtef(body: bytes, full_size_pt: float = 10.5) -> bytes:
-    return mtef_prefix(full_size_pt) + body + b"\x00"
+def wrap_mtef(body: bytes, full_size_pt: float = 10.5, *, style_font: str | None = None) -> bytes:
+    return mtef_prefix(full_size_pt, style_font=style_font) + body + b"\x00"
+
+
+def uses_explicit_styles(node: tuple) -> bool:
+    kind = node[0]
+    if kind == "char":
+        return node[2] in (TYPEFACE_BOLD, TYPEFACE_BOLD_ITALIC)
+    if kind == "accent":
+        return uses_explicit_styles(node[2])
+    children = node[2] if kind == "line" else node[4] if kind == "pile" else node[5] if kind == "tmpl" else ()
+    return any(uses_explicit_styles(child) for child in children)
 
 
 # --- template builders ------------------------------------------------------
@@ -393,9 +437,10 @@ def _normalise(ch: str) -> str:
 
 
 class _Reader:
-    def __init__(self, text: str):
+    def __init__(self, text: str, alignment_marks: bool = False):
         self.text = text
         self.i = 0
+        self.alignment_marks = alignment_marks
 
     def peek(self) -> str:
         return self.text[self.i] if self.i < len(self.text) else ""
@@ -419,9 +464,33 @@ class _Reader:
         return name
 
     def group(self) -> list[tuple]:
+        """One macro argument: a braced group or one bare token, never its scripts.
+
+        In \\frac23^2 the second argument is only 3. The trailing ^2 applies to
+        the fraction; consuming it here would silently change the mathematics.
+        Compound command arguments must be braced in this restricted front end.
+        """
         self.skip_spaces()
-        if self.peek() != "{":
-            return self.atom()
+        ch = self.peek()
+        if ch == "":
+            raise MtefUnsupported("missing required TeX argument")
+        if ch == "\\":
+            name = self.command()
+            if name == "prime":
+                raise MtefUnsupported(PRIME_UNSUPPORTED)
+            if name in TEX_SYMBOLS and name not in NARY_SELECTORS:
+                return [char(TEX_SYMBOLS[name])]
+            if name in TEX_FUNCTIONS:
+                return [function_char(letter, index == 0) for index, letter in enumerate(name)]
+            if name not in ("frac", "sqrt", "lim", *NARY_SELECTORS, *TEX_STYLES, *ACCENT_CODES):
+                raise MtefUnsupported(f"unsupported TeX command \\{name} in an argument")
+            raise MtefUnsupported(
+                f"unbraced command argument \\{name} is not supported; compound arguments require braces")
+        if ch != "{":
+            if ch in "^_}&":
+                raise MtefUnsupported(f"expected a TeX argument, found {ch!r}")
+            self.take()
+            return [char(_normalise(ch))]
         self.take()
         nodes = self.sequence(stop="}")
         if self.peek() != "}":
@@ -442,17 +511,7 @@ class _Reader:
 
     def script_group(self) -> list[tuple]:
         """One script argument: a braced group, a command, or exactly one bare token."""
-        self.skip_spaces()
-        if self.peek() == "{":
-            return self.group()
-        if self.peek() == "\\":
-            return self.command_atom()
-        ch = self.take()
-        if ch == "":
-            raise MtefUnsupported("script marker at end of TeX")
-        if ch in "^_":
-            raise MtefUnsupported(f"nested script marker {ch!r} without a base")
-        return [char(_normalise(ch))]
+        return self.group()
 
     def sequence(self, stop: str = "") -> list[tuple]:
         nodes: list[tuple] = []
@@ -461,6 +520,13 @@ class _Reader:
             ch = self.peek()
             if ch == "" or ch == stop:
                 break
+            if ch == "&":
+                if not self.alignment_marks or stop:
+                    raise MtefUnsupported(
+                        "alignment marker must be between complete top-level expressions in a multi-row block")
+                self.take()
+                nodes.append(alignment_mark())
+                continue
             if ch in "^_":
                 # a script without a preceding atom is meaningless in this surface
                 raise MtefUnsupported(f"script {ch!r} without a base in TeX")
@@ -472,10 +538,14 @@ class _Reader:
     def atom(self) -> list[tuple]:
         self.skip_spaces()
         ch = self.peek()
+        if ch == "":
+            raise MtefUnsupported("missing required TeX argument")
         if ch == "\\":
             return self.command_atom()
         if ch == "{":
             return self.group()
+        if ch == "&":
+            raise MtefUnsupported("alignment marker cannot replace a required formula argument")
         self.take()
         if ch in "^_":
             raise MtefUnsupported(f"script {ch!r} without a base in TeX")
@@ -509,19 +579,27 @@ class _Reader:
 
     def command_atom(self) -> list[tuple]:
         name = self.command()
+        if name == "prime":
+            raise MtefUnsupported(PRIME_UNSUPPORTED)
         if name in ("left", "right"):
-            return []
+            raise MtefUnsupported(
+                "stretch delimiters (\\left / \\right) are not implemented by the native writer; "
+                "use Toggle TeX or a reviewed donor without dropping the delimiter commands")
         if name in TEX_FUNCTIONS:
             return self.with_scripts([function_char(letter, index == 0)
                                       for index, letter in enumerate(name)])
         if name in ("sum", "int"):
             lower: list[tuple] = []
             upper: list[tuple] = []
+            seen = set()
             while True:
                 self.skip_spaces()
                 marker = self.peek()
                 if marker not in ("^", "_"):
                     break
+                if marker in seen:
+                    raise MtefUnsupported(f"duplicate limit {marker!r} for \\{name}")
+                seen.add(marker)
                 self.take()
                 content = self.script_group()
                 if marker == "^":
@@ -569,13 +647,13 @@ class _Reader:
         raise MtefUnsupported(f"unsupported TeX command \\{name}")
 
 
-def parse_tex(tex: str) -> list[tuple]:
+def parse_tex(tex: str, *, alignment_marks: bool = False) -> list[tuple]:
     """Parse the verified TeX subset into record nodes (without the FULL pass)."""
     if not isinstance(tex, str) or not tex.strip():
         raise MtefUnsupported("composition TeX must be a non-empty string")
     if "\n" in tex or "\r" in tex:
         raise MtefUnsupported("composition TeX must stay on one line")
-    reader = _Reader(tex)
+    reader = _Reader(tex, alignment_marks=alignment_marks)
     nodes = reader.sequence()
     if reader.peek() != "":
         raise MtefUnsupported(f"unexpected {reader.peek()!r} in TeX")
@@ -584,7 +662,8 @@ def parse_tex(tex: str) -> list[tuple]:
     return nodes
 
 
-def build_equation_mtef(tex: str, full_size_pt: float = 10.5) -> bytes:
+def build_equation_mtef(tex: str, full_size_pt: float = 10.5, *, style_font: str = DEFAULT_STYLE_FONT) -> bytes:
     """Build MTEF 5 bytes for a single-row equation written in the verified TeX subset."""
     root = scope_sizes(line(parse_tex(tex)))
-    return wrap_mtef(emit(root), full_size_pt)
+    return wrap_mtef(emit(root), full_size_pt,
+                     style_font=style_font if uses_explicit_styles(root) else None)
