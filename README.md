@@ -2,6 +2,8 @@
 
 ## English
 
+> **ChatGPT users: run this skill in Codex mode. Work mode is not a supported execution path and fails in the tested environment.** The failing Work chat could read the installed skill but had no local MathType MCP tools; its CLI fallback was denied when creating `Word.Application` (`0x80070005`). Reading the skill or selecting its name does not establish the MCP connection. Before first use, confirm that the current Codex chat exposes this fork's tools and that `probe_mathtype_word` succeeds. The skill must give this reminder on first use and again when tool access or Word startup fails; see [troubleshooting](skills/mathtype-for-word-karin/references/troubleshooting.md).
+
 The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents use a local tool interface (MCP) to edit MathType equations in Word and PowerPoint quietly, without taking over the mouse or keyboard. This personal fork focuses on Word: reproducing selected expressions, equations and numbering from the supplied source. It aims to preserve the original appearance and surrounding content when converting representations as requested.
 
 This fork's skill, plugin and MCP service are named `mathtype-for-word-karin`, allowing a separate installation from upstream. See the [installation guide](skills/mathtype-for-word-karin/references/installation-matrix.md); choose one version for each document task.
@@ -66,6 +68,8 @@ These changes were implemented **with Codex assistance** and remain experimental
 ---
 
 ## 简体中文
+
+> **ChatGPT 用户请注意：本 skill 必须在 Codex 模式下运行，请勿使用 Work 模式；在已测试的环境中，Work 模式执行会失败。** 失败的 Work 对话虽然能读取已安装的 skill，却没有本地 MathType MCP 工具；改走 CLI 时，在创建 `Word.Application` 的阶段就被拒绝访问（`0x80070005`）。能读到 skill 或选中其名称，不等于已经接通 MCP。首次使用前，请确认当前 Codex 对话具备本 fork 的工具，且 `probe_mathtype_word` 探测成功。skill 应在首次使用时提示这一要求，并在工具不可用或 Word 启动失败时再次提示；详见[故障排查](skills/mathtype-for-word-karin/references/troubleshooting.md)。
 
 [原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 通过本地工具接口（MCP）静默编辑 Word 和 PowerPoint 中的 MathType 公式，无需接管桌面键鼠。本 fork 主要面向 Word，依据原稿复原选定的公式、表达式及其编号；按要求转换实现方式，以保留原有外观和周围内容为执行目标。
 

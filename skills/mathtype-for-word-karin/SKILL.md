@@ -13,6 +13,17 @@ This personal fork was improved with Codex assistance. Use cautiously and review
 
 Use this fork's `mathtype-for-word-karin` MCP server when both versions are installed. The upstream `mathtype-for-word` server does not provide this fork's complete interface. Choose one version per document task.
 
+## ChatGPT execution requirement and first-use reminder
+
+For ChatGPT, this skill requires **Codex mode**. **Work mode is unsupported and fails in the tested environment**: its chat could read the installed skill, but lacked the local MathType MCP tools, and CLI Word activation returned `0x80070005`. This is a requirement of this skill's supported workflow, not a claim about every future Work environment or other AI clients.
+
+- On first use in each ChatGPT chat, briefly tell the user in their language to run in Codex mode and that Work is not supported. Include this in the normal progress update; do not ask for confirmation or repeat it per formula.
+- Before promising Word/MathType execution, confirm that the CURRENT chat exposes this fork's actual MCP tools, then run the matching Word/PowerPoint probe. A readable SKILL.md, a selected skill name, an existing configuration file, or success in another chat does not prove the current chat is connected.
+- In Work, explain the execution limitation and direct the user to Codex; reading instructions remains possible. Do not repeatedly try CLI alternatives after environment-level Word activation is denied.
+- If tools are missing or Word startup fails, repeat the Codex requirement and distinguish skill installation, MCP connection, and Word execution permissions. If already in Codex, report the actual failed check and follow [troubleshooting](references/troubleshooting.md); do not label every `0x80070005` as a Work-only error or assume switching modes guarantees success.
+
+Suggested first-use wording: “若使用 ChatGPT，本 skill 需要在 Codex 模式下运行，Work 模式在已测试环境中会失败。我会先确认当前对话的 MathType MCP 工具连接及 Word 探测结果。”
+
 Reproduce selected expressions, equations and numbering as supplied. Change only those targets and explicitly requested reference-number tokens; preserve source appearance and all other document content. Do not rewrite prose, add definitions or writing advice, correct mathematics, or enforce a typographic standard. Explicit target changes take precedence; otherwise preserve the source, including size, slant, weight and placement. Treat source Office files as user data: write a new output unless the user explicitly authorizes in-place replacement.
 
 ## Non-negotiable invariants

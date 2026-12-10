@@ -1173,6 +1173,10 @@ def _handle(message: dict[str, Any]) -> dict[str, Any] | None:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
                 "instructions": (
+                    "For ChatGPT, this skill requires Codex mode; Work mode is unsupported and fails in the tested "
+                    "environment. Remind the user once on first use, and again if tools or Word startup are "
+                    "unavailable. Distinguish installed files from this chat's MCP connection and Word permissions; "
+                    "access denied alone does not identify the mode. "
                     "Use the matching Word or PowerPoint probe first. Preserve the source, render from a "
                     "schema v1 manifest, then validate; a Word render result already holds the validation of its "
                     "output. Large manifests render in resumable batches; use "

@@ -1,8 +1,16 @@
 # Troubleshooting
 
+## ChatGPT: check Codex mode and the actual tool connection first
+
+This skill requires Codex mode when used through ChatGPT. Work is not a supported execution path: the tested Work chat could read the skill but had no MathType MCP tools, and CLI activation of `Word.Application` failed with `0x80070005` before MathType was called. Remind the user at first use and when execution is unavailable. Ask them to use Codex mode; an @mention, reinstalling the skill files, or repeatedly retrying the same blocked CLI path does not establish the missing connection.
+
+Check the three layers separately: (1) installed skill/runtime files; (2) this chat's exposed `mathtype-for-word-karin` tools; (3) the matching probe's Word/MathType readiness. If already in Codex, diagnose the reported stage: access denied alone does not prove Work mode, a broken Office installation, or a need for administrator access. Preserve the source and report the exact failure.
+
 | Symptom | Likely cause | Action |
 |---|---|---|
-| `word_com` is false | Word desktop missing, broken registration, or blocked automation | Repair/install Word; retry the probe in the interactive user session. |
+| Skill files are readable but MathType MCP tools are missing | The current chat is not connected to the local service; Work was the tested failing context | Remind the user to use Codex mode and verify this chat's MCP connection before promising execution. |
+| `Word.Application` creation returns `0x80070005` | Word automation is denied in the current execution environment; the tested Work CLI had this failure | Remind the user of the Codex requirement, identify the actual execution route and failed stage, and stop repeating the denied route. |
+| `word_com` is false | Word desktop missing, broken registration, or blocked automation | Check the mode, tool connection and execution environment first. Repair/install Word only when missing/broken installation is established; rerun the probe. |
 | MathType executable or template missing | MathType or Word add-in is not installed | Repair MathType and enable its Word support. |
 | `equation_dsmt4_registered` is false | MathType OLE registration is broken | Run MathType repair as the same Windows user. |
 | Toggle TeX creates no object | Unsupported delimiter/TeX, add-in not loaded, or interactive dialog | Use one-line portable TeX; confirm `$...$` for inline and `\[...\]` for display; inspect Word add-ins. |
