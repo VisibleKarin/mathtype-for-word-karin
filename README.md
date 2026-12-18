@@ -4,9 +4,22 @@
 
 > **ChatGPT users: run this skill in Codex mode. Work mode is not a supported execution path and fails in the tested environment.** The failing Work chat could read the installed skill but had no local MathType MCP tools; its CLI fallback was denied when creating `Word.Application` (`0x80070005`). Reading the skill or selecting its name does not establish the MCP connection. Before first use, confirm that the current Codex chat exposes this fork's tools and that `probe_mathtype_word` succeeds. The skill must give this reminder on first use and again when tool access or Word startup fails; see [troubleshooting](skills/mathtype-for-word-karin/references/troubleshooting.md).
 
-The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents use a local tool interface (MCP) to edit MathType equations in Word and PowerPoint quietly, without taking over the mouse or keyboard. This personal fork focuses on Word: reproducing selected expressions, equations and numbering from the supplied source. It aims to preserve the original appearance and surrounding content when converting representations as requested.
+The [original project](https://github.com/felimet/mathtype-for-word) lets AI agents edit MathType equations in Word and PowerPoint quietly — hidden Office automation, no mouse or keyboard takeover — and exposes that ability through a local tool interface (MCP). This personal fork focuses on Word: reproducing selected expressions, equations and numbering from the supplied source, and preserving the original appearance and surrounding content when converting representations as requested. It keeps the MCP route and also lets a host without local MCP support drive the same scripts directly from the command line; see [Two execution paths](#two-execution-paths-local-mcp-or-direct-cli-added-2026-12-18) below.
 
 This fork's skill, plugin and MCP service are named `mathtype-for-word-karin`, allowing a separate installation from upstream. See the [installation guide](skills/mathtype-for-word-karin/references/installation-matrix.md); choose one version for each document task.
+
+### Two execution paths: local MCP or direct CLI (added 2026-12-18)
+
+The capabilities of this fork live in the scripts under `scripts\` — the Word/PowerPoint bridge (`mathtype-word.ps1`), the batched render job runner (`mathtype_batch.py`) and the native MTEF writers (`mathtype_local.py`, `mtef_*.py`). The bundled local MCP server (`scripts/mcp_server.py`) is one entry point to them, not the capability itself: each of its 20 tools checks its arguments and then calls the same script that can be run from a terminal. Quiet operation (hidden Word/PowerPoint instances, no mouse or keyboard) belongs to the bridge scripts, not to MCP. Either route needs the host to be allowed to start the bridge and its hidden Office instances; where a host's sandbox denies that (as with ChatGPT Work mode noted above), commands fail at Office startup no matter which route is used.
+
+| Host situation | Route | What you get |
+|---|---|---|
+| The host can start a local stdio MCP server (Codex, Claude Code, Claude Desktop, ...) | Install the plugin and call the 20 MCP tools | Arguments checked against the tool schema, structured results, background render jobs (`background: true` plus `get_mathtype_render_status`) |
+| The host cannot attach local MCP — for example the Doubao desktop client checked on 2026-12-18, whose plugin protocol accepts only remote `streamable-http`/`sse` endpoints and rejects `localhost` | Copy this skill folder (together with `scripts\` and `config\`) into the host's skill directory, then follow the "If MCP is unavailable" block and the CLI mapping table in `SKILL.md` | The same operations, checks and outputs, one CLI command per tool; no schema validation, so build commands exactly as listed |
+
+Every one of the 20 tools has a CLI equivalent. All of them were exercised on 2026-12-18 against an installed copy of this fork: inspect, diagnose, format, donor replace, native chain, tiers A/B/C, marker render, field update, scan, validation and PowerPoint render. Two small differences: `classify_mathtype_tex` has no subcommand and is called as `mtef_tier.classify(tex)` from Python; `background: true` becomes a detached process (for example `Start-Process python ...`) polled with `mathtype_batch.py status --output <docx>`. See the tool-to-CLI mapping table in [SKILL.md](skills/mathtype-for-word-karin/SKILL.md) for the exact commands.
+
+**Updating an installed copy (skill-directory route).** A copy placed in a host's skill directory does not update itself, and the host loads its skill list when a session starts. After pulling a newer commit: (1) if anything under `skills/` or `scripts/` changed, run `python scripts\package_plugin.py` to rebuild `dist/` — the repository tests check that `dist/` matches the sources; (2) copy `skills\mathtype-for-word-karin\*`, `scripts\*` and `config\defaults.json` over the installed folder again, or rerun the copy step that installed it; (3) start a new chat (or restart the client) so the updated `SKILL.md` is read; (4) confirm the installed copy matches the repository — compare file hashes, or the commit recorded in an `INSTALL-NOTE.md` kept in the installed folder. MCP hosts: reinstall or reload the plugin after pulling, then restart the session.
 
 ### What this fork changes
 
@@ -71,9 +84,22 @@ These changes were implemented **with Codex assistance** and remain experimental
 
 > **ChatGPT 用户请注意：本 skill 必须在 Codex 模式下运行，请勿使用 Work 模式；在已测试的环境中，Work 模式执行会失败。** 失败的 Work 对话虽然能读取已安装的 skill，却没有本地 MathType MCP 工具；改走 CLI 时，在创建 `Word.Application` 的阶段就被拒绝访问（`0x80070005`）。能读到 skill 或选中其名称，不等于已经接通 MCP。首次使用前，请确认当前 Codex 对话具备本 fork 的工具，且 `probe_mathtype_word` 探测成功。skill 应在首次使用时提示这一要求，并在工具不可用或 Word 启动失败时再次提示；详见[故障排查](skills/mathtype-for-word-karin/references/troubleshooting.md)。
 
-[原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 通过本地工具接口（MCP）静默编辑 Word 和 PowerPoint 中的 MathType 公式，无需接管桌面键鼠。本 fork 主要面向 Word，依据原稿复原选定的公式、表达式及其编号；按要求转换实现方式，以保留原有外观和周围内容为执行目标。
+[原项目](https://github.com/felimet/mathtype-for-word)的重要特色是让 AI 静默编辑 Word 和 PowerPoint 中的 MathType 公式——隐藏运行 Office，无需接管桌面键鼠——并通过本地工具接口（MCP）把这套能力提供出来。本 fork 主要面向 Word，依据原稿复原选定的公式、表达式及其编号；按要求转换实现方式，以保留原有外观和周围内容为执行目标。本 fork 保留 MCP 路线，同时允许不支持本地 MCP 的宿主直接调用同一批脚本（见下文「两种执行路径」）。
 
 本 fork 的 skill、插件及 MCP 服务统一命名为 `mathtype-for-word-karin`，可与原版分开安装。具体步骤见[安装说明](skills/mathtype-for-word-karin/references/installation-matrix.md)；每次文档任务请选择其中一个版本。
+
+### 两种执行路径：本地 MCP 或直接 CLI（2026-12-18 新增）
+
+本 fork 的能力本体在 `scripts\` 的脚本里——Word／PowerPoint 桥接（`mathtype-word.ps1`）、批量渲染任务器（`mathtype_batch.py`）和原生 MTEF 写入器（`mathtype_local.py`、`mtef_*.py`）。随包提供的本地 MCP 服务（`scripts/mcp_server.py`）只是其中一个入口，不是能力本身：20 个工具校验完参数后，调用的仍是终端里能调用的同一批脚本。静默（Word／PowerPoint 隐藏运行、不接管键鼠）是桥接脚本本身的属性，不是 MCP 带来的。无论走哪条路，前提都是宿主允许启动桥接脚本及其隐藏的 Office 实例；若宿主沙箱禁止这一点（如上面提到的 ChatGPT Work 模式），两条路都会在 Office 启动阶段失败。
+
+| 宿主情况 | 走法 | 得到什么 |
+|---|---|---|
+| 宿主能启动本地 stdio MCP 服务（Codex、Claude Code、Claude Desktop 等） | 安装插件，调用 20 个 MCP 工具 | 按工具 schema 校验的参数、结构化结果、后台渲染任务（`background: true` + `get_mathtype_render_status`） |
+| 宿主接不了本地 MCP——例如 2026-12-18 查到的豆包桌面端，插件协议只接受远程 `streamable-http`／`sse` 端点并禁止 `localhost` | 把本 skill 目录（连同 `scripts\`、`config\`）拷进宿主的技能目录，按 `SKILL.md` 的「If MCP is unavailable」和 CLI 映射表执行 | 同样的操作、检查和输出，每个工具对应一条 CLI 命令；没有 schema 校验，命令须严格按表构造 |
+
+20 个工具全部有等价的 CLI 写法，并于 2026-12-18 在本 fork 的安装副本上逐一跑通：inspect、diagnose、format、donor 替换、原生链、A/B/C 三档、标记渲染、字段更新、扫描、校验和 PowerPoint 渲染。只有两处小差别：`classify_mathtype_tex` 没有子命令，在 Python 里调 `mtef_tier.classify(tex)`；`background: true` 改为分离进程启动（如 `Start-Process python ...`），再用 `mathtype_batch.py status --output <docx>` 轮询。具体命令见 `SKILL.md` 里的映射表。
+
+**更新已安装的副本（技能目录方式）。** 拷进宿主技能目录的副本不会自动更新，宿主又在会话启动时加载技能列表。拉取新提交后：(1) 若改过 `skills/` 或 `scripts/`，先跑 `python scripts\package_plugin.py` 重建 `dist/`——仓库测试会检查 `dist/` 与源码一致；(2) 把 `skills\mathtype-for-word-karin\*`、`scripts\*` 和 `config\defaults.json` 重新覆盖进安装目录，或重跑当初的拷贝步骤；(3) 开一个新对话（或重启客户端），让它读到新的 `SKILL.md`；(4) 核对安装副本与仓库一致——比较文件哈希，或看安装目录里 `INSTALL-NOTE.md` 记录的提交号。走 MCP 的宿主：拉取后重装或重载插件，再重启会话。
 
 ### 改动内容
 

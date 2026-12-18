@@ -106,9 +106,9 @@ Expressions retained or reproduced as Word characters bypass the MathType marker
 6. Render every output slide and inspect the full-size image. Structural OLE checks do not prove legibility or absence of overlap.
 7. Report that the result contains editable floating MathType OLE objects and that Word-style dynamic numbering/references are unavailable in PPTX.
 
-## MCP tools
+## MCP tools and their CLI equivalents
 
-Use the bundled local MCP server when available:
+The bundled local MCP server (`scripts/mcp_server.py`) exposes the 20 tools below when the host can start a local stdio MCP server. On a host that cannot (for example one whose plugin protocol only accepts remote MCP endpoints), the same scripts run directly from the command line: every tool has a CLI equivalent in [CLI equivalents for hosts without local MCP](#cli-equivalents-for-hosts-without-local-mcp). Operations, checks, outputs and silent Office handling are identical; use whichever route the host supports.
 
 - `probe_mathtype_word`: read-only prerequisite check.
 - `configure_mathtype_word_defaults`: persist the packaged default profile and MathType warning preferences. Invoke only when the user asks to configure defaults or during an explicitly requested installation.
@@ -131,7 +131,13 @@ Use the bundled local MCP server when available:
 - `render_mathtype_powerpoint_presentation`: replace marker-only text boxes with centered, editable MathType OLE objects.
 - `validate_mathtype_powerpoint_presentation`: verify expected named OLE objects, centering, and resolved markers.
 
-If MCP is unavailable, run the same bridge and job runner directly from the plugin root. Render through the job runner, which batches, checkpoints, and resumes exactly like `render_mathtype_word_document`; run the same `render` command again to resume:
+### CLI equivalents for hosts without local MCP
+
+Run the same bridge and job runner directly from the installed skill folder. Set `$skill` to that folder (it holds `SKILL.md` and `scripts\`), pass absolute paths, and quote any path that contains spaces. Below, `mathtype-word.ps1 -Action <action>` stands for the full invocation:
+
+```powershell
+pwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $skill\scripts\mathtype-word.ps1 -Action <action> ...
+```
 
 ```powershell
 # Resolve these variables from the user's attached or repository files; never reuse a sample path literally.
@@ -142,6 +148,37 @@ python scripts\mathtype_batch.py render --input $inputDocx --output $outputDocx 
 python scripts\mathtype_batch.py status --output $outputDocx
 pwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts\mathtype-word.ps1 -Action validate -InputPath $outputDocx -ManifestPath $manifestJson
 ```
+
+| MCP tool | CLI command |
+| --- | --- |
+| `probe_mathtype_word` | `mathtype-word.ps1 -Action probe`; with `check_native_formatting: true` also run `-Action probe-native-format` and require both `ok: true` |
+| `probe_mathtype_powerpoint` | `mathtype-word.ps1 -Action probe-pptx` |
+| `configure_mathtype_word_defaults` | `mathtype-word.ps1 -Action configure-defaults` |
+| `scan_mathtype_candidates` | `mathtype-word.ps1 -Action scan -InputPath <docx> -OutputPath <candidates.json>` |
+| `mark_mathtype_document` | `mathtype-word.ps1 -Action mark -InputPath <docx> -OutputPath <marked.docx> -MarksPath <marks.json>` |
+| `render_mathtype_word_document` | `python $skill\scripts\mathtype_batch.py render --input <docx> --output <out.docx> --manifest <manifest.json>` (add `--batch-size N`, `--overwrite`, `--no-resume` or `--partial-manifest` to match the tool options) |
+| `get_mathtype_render_status` | `python $skill\scripts\mathtype_batch.py status --output <out.docx>` (add `--cleanup` to delete job state) |
+| `validate_mathtype_word_document` | `mathtype-word.ps1 -Action validate -InputPath <out.docx> [-ManifestPath <manifest.json>] [-NumberingMode auto\|simple\|chapter\|section\|chapter_section] [-ExpectedRemainingOmml N] [-PartialManifest] [-ExistingNumberFields N] [-ExistingReferences N]` |
+| `update_mathtype_word_fields` | `mathtype-word.ps1 -Action update -InputPath <docx> [-OutputPath <out.docx>] [-Overwrite]` |
+| `render_mathtype_powerpoint_presentation` | `mathtype-word.ps1 -Action render-pptx -InputPath <pptx> -OutputPath <out.pptx> -ManifestPath <manifest.json>` |
+| `validate_mathtype_powerpoint_presentation` | `mathtype-word.ps1 -Action validate-pptx -InputPath <out.pptx> -ManifestPath <manifest.json>` |
+| `inspect_mathtype_equations` | `python $skill\scripts\mathtype_local.py inspect --input <docx>` |
+| `diagnose_mathtype_equations` | `python $skill\scripts\mathtype_local.py diagnose --input <docx> [--manifest <manifest.json>]` |
+| `format_mathtype_equations` | `python $skill\scripts\mathtype_local.py format --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
+| `replace_mathtype_equations` | `python $skill\scripts\mathtype_local.py replace --input <docx> --output <out.docx> --manifest <plan.json> --donor <donor.docx> [--overwrite]` |
+| `replace_mathtype_native_chain` | `python $skill\scripts\mathtype_local.py native-chain --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
+| `replace_mathtype_native_math` | `python $skill\scripts\mathtype_local.py native-math --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
+| `replace_mathtype_native_multiline` | `python $skill\scripts\mathtype_local.py native-multiline --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
+| `replace_mathtype_equation_beside` | `python $skill\scripts\mathtype_local.py beside --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
+| `classify_mathtype_tex` | no subcommand: `python -c "import sys, json; sys.path.insert(0, r'<skill>\scripts'); import mtef_tier; print(json.dumps(mtef_tier.classify(r'<tex>')))"` |
+
+Notes that the MCP schema would otherwise enforce:
+
+- Output contract: every command prints one ASCII JSON object on its last stdout line; exit code 0 means `ok: true`. On failure read `error` first and fix the input (a stale or missing hash, a refused construct, a wrong `full_size_pt`) instead of retrying the same command.
+- Plan and manifest files have the same shape as with MCP. Build local edit plans from `inspect` output (`source_sha256` and each target's `part`, `index`, `native_sha256`); the `mathtype_local.py` actions take the local edit plan, not the render manifest.
+- `render_mathtype_word_document` with `background: true` has no CLI flag. Either run the render in the foreground (it blocks until the job completes or fails), or start it detached (`Start-Process python -ArgumentList ...`, quoting arguments that contain spaces) and poll `mathtype_batch.py status --output <out.docx>` exactly like `get_mathtype_render_status`. Running `render` again with the same paths resumes from the last checkpoint.
+- `configure_mathtype_word_defaults` changes user-wide MathType warning preferences; run it only when the user asked for that, as with MCP.
+- The bridge still refuses a second concurrent job, and every operation stays silent (hidden Word/PowerPoint instances); calling the CLI instead of MCP changes none of that. If a command fails with a permission error, report it — do not switch to visible UI automation.
 
 Without Python, `-Action render` on the bridge renders in one Word session; use it only for manifests of at most 40 equations plus references. Every command prints one ASCII JSON line.
 

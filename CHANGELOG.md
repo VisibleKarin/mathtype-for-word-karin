@@ -8,6 +8,14 @@ All notable changes to this project are recorded here. The format follows
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
 
+### Dual execution paths: local MCP or direct CLI — 2026-12-18
+
+- State that the bundled MCP server is one entry point to the same scripts: on a host that cannot attach a local stdio MCP server (for example the Doubao desktop client, whose plugin protocol accepts only remote `streamable-http`/`sse` endpoints), the bridge, batch runner and native writers run directly from the command line with the same checks and the same hidden Office automation.
+- Add a 20-row tool-to-CLI mapping table to `SKILL.md` (including the native-math, native-multiline, beside, diagnose, classify, PowerPoint, update and configure-defaults routes), with the background-render (`Start-Process` plus `mathtype_batch.py status`) and `probe-native-format` equivalents and the JSON/exit-code contract.
+- Extend the CLI list in `references/local-equation-edits.md` to all eight `mathtype_local.py` actions and cross-reference the new writers in `references/native-math.md`.
+- README (English and Simplified Chinese): reword the introduction so silent operation is attributed to the bridge scripts rather than to MCP; add "Two execution paths" with a host-capability table and an "Updating an installed copy" reminder (rebuild `dist/`, re-copy the skill folder, start a new session, verify hashes or the recorded commit).
+- Verified 2026-12-18 on an installed copy in `%USERPROFILE%\Doubao\skills`: inspect, diagnose, format, donor replace, native chain, tiers A/B/C, marker render, field update, scan, validation and PowerPoint render all returned `ok: true`; a background CLI render left one hidden Word instance and did not touch the user's open Word window. `configure-defaults` was mapped but not executed because it changes user-wide MathType preferences.
+
 ### Native equation size scopes — 2026-12-09
 
 - Restore the enclosing logical size in every row and nested template slot. Scripts, roots and large operators no longer shrink or enlarge subsequent rows; nested scripts use ScriptScript and restore Script rather than Full.

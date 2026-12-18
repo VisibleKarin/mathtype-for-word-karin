@@ -103,10 +103,16 @@ From the full plugin root (use absolute paths):
 
 ```powershell
 python scripts/mathtype_local.py inspect --input $sourceDocx
+python scripts/mathtype_local.py diagnose --input $sourceDocx --manifest $diagnoseManifest
 python scripts/mathtype_local.py format --input $sourceDocx --output $outputDocx --manifest $localPlan
 python scripts/mathtype_local.py replace --input $sourceDocx --output $outputDocx --manifest $localPlan --donor $donorDocx
 python scripts/mathtype_local.py native-chain --input $sourceDocx --output $outputDocx --manifest $localChainPlan
+python scripts/mathtype_local.py native-math --input $sourceDocx --output $outputDocx --manifest $nativeMathPlan
+python scripts/mathtype_local.py native-multiline --input $sourceDocx --output $outputDocx --manifest $nativeMultilinePlan
+python scripts/mathtype_local.py beside --input $sourceDocx --output $outputDocx --manifest $besidePlan
 ```
+
+The same actions are the CLI equivalents of `inspect_mathtype_equations`, `diagnose_mathtype_equations`, `format_mathtype_equations`, `replace_mathtype_equations`, `replace_mathtype_native_chain`, `replace_mathtype_native_math`, `replace_mathtype_native_multiline` and `replace_mathtype_equation_beside`; add `--overwrite` to replace an existing destination. The full tool-to-CLI table is in `SKILL.md` under "CLI equivalents for hosts without local MCP".
 
 - Internal-size formatting currently supports inline equations in the main document, MTEF 5, with the installed native SDK and vendor blank template. Other stories and floating objects require separate work. x86 is live tested; x64 compilation is routed by DLL machine type but is not live tested.
 - Package replacement requires a single VML shape/preview and an object-only Word run (other runs in the same paragraph can contain any text/fields/breaks). Shared embeddings/previews, signed packages, differing preview formats and unsupported containers are refused. An object sharing its own run with text/breaks must first be isolated in a working copy; never delete that text.

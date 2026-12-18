@@ -4,6 +4,10 @@
 installed MathType SDK, which writes the OLE object. The equation never passes through
 Toggle TeX, so there is no Word document to render, no marker to place and no clipboard.
 
+Without local MCP, the same writer and its companions run from the command line:
+`python scripts\mathtype_local.py native-math`, `native-multiline`, `beside` and `diagnose`
+(see "CLI equivalents for hosts without local MCP" in `SKILL.md`).
+
 ## When to use it
 
 This route is a fallback, not the default: the established Toggle TeX / donor routes run
