@@ -4,7 +4,7 @@ description: Faithfully reproduce or convert selected mathematical expressions a
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 0.1.0
+  version: 0.2.0
 ---
 
 # MathType for Word - Karin Fork

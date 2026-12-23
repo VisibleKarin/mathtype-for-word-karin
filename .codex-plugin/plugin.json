@@ -1,6 +1,6 @@
 {
   "name": "mathtype-for-word-karin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Faithfully reproduce selected equations and numbering in Word; preserve source style and surrounding prose.",
   "author": {
     "name": "Jia-Ming Zhou (Felimet)"

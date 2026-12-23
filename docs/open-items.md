@@ -22,3 +22,9 @@ Baseline for every entry: MathType 7.8.2.441, Word 16.0 x64, Word body only.
 | 14 | **x64 SDK** | All live evidence is from the x86 SDK | The x64 route has never been exercised on this machine | Only if a user reports an x64-only host |
 
 Not on this list, because it is already covered and tested: single-row formulas (fraction, radical, scripts, sum/integral, `\lim`, seven accents, bold and roman style, Greek, operators, function names), relation-aligned and centred multi-row blocks, tier classification, beside placement with orphan cleanup, and multi-target plans.
+
+## WPS Office host compatibility
+
+Status: pending research; no WPS Office execution, document round-trip or final-layout validation has been carried out for this fork. MathType 7 itself supports WPS Writer on Windows ([vendor documentation](https://docs.wiris.com/-mathtype-for-wps-writer-kingsoft-writer)), while the fork's current execution and verification rely on Microsoft Word COM and its MathType integration.
+
+If resumed, establish host detection and an explicitly selected WPS Writer automation route, including Windows versions, 32/64-bit and VBA/add-in availability. On disposable DOCX fixtures, verify editable OLE equation insertion, local replacement and internal Full-size readback, native chapter/section numbering, formula fields, bookmarks and cross-references, field updates after moving equations, and save/reopen preservation of surrounding content and layout. Compare the final WPS page/PDF, native-object editability and Word/WPS round-trip results. Scope each demonstrated capability and retain the existing Microsoft Word path. Check interaction with the independent Karin Academic Writing skill before declaring end-to-end support.

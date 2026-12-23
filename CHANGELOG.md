@@ -4,6 +4,15 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [0.2.0] - 2026-12-23
+
+This release advances the personal fork's independent version from 0.1.0 to 0.2.0 (upstream baseline 1.4.3).
+
+- Consolidate native single-row and multi-row writing, explicit alignment marks, size-scope and font-style corrections, parser safeguards, and evidence-based equation diagnosis developed since the initial fork.
+- Document the local MCP and direct CLI execution paths, including host requirements and the tested ChatGPT Work limitation. WPS compatibility remains a research item.
+- Condense the bilingual README and move detailed feature comparisons and execution guidance to `docs/capabilities.md`.
+- Align skill, MCP server and plugin versions, and regenerate the portable distribution archives.
+
 ## [0.1.0] - 2026-11-18
 
 Initial personal fork version, based on upstream 1.4.3; its version numbering is independent of upstream. Improvements were implemented with Codex assistance. This is experimental software; use cautiously.
