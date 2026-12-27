@@ -1,10 +1,10 @@
 ---
 name: mathtype-for-word-karin
-description: v0.3.0 — Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
+description: v0.3.1 — Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 0.3.0
+  version: 0.3.1
 ---
 
 # MathType for Word - Karin Fork
@@ -37,6 +37,7 @@ Reproduce selected expressions, equations and numbering as supplied. Change only
 - PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.
 - Match each selected symbol's actual source style. Do not standardize its occurrences across equations, prose, captions or definitions according to an inferred mathematical role.
 - Never treat a DOCX saved by an online document editor as an editable MathType source. Inspect before editing; if `integrity.online_editor_damage_suspected` is true (for example `INCLUDEPICTURE` fields wrapping OLE objects, `ooxWord://` targets, `LarkEquation` markers, lost native objects or unexpected OMML), stop and restore from the original or a clean backup. Local mutating commands refuse such a source; do not treat a field-wrapped OLE object as an ordinary picture.
+- When telling a user about detected online-editor damage, explain it briefly and in plain language: “This DOCX was saved by an online document editor, which turned some editable MathType equations into picture fields or the editor's own formula format. The page may still look normal, but the underlying MathType objects were damaged. This is not caused by MathType or desktop Word. Please restore from the original or a clean backup and work on a local copy; do not re-save the original in the online editor.” Use the user's language, avoid raw XML markers unless asked, and ask for the original or backup path before continuing.
 - Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.
 
 ## Terminal selection

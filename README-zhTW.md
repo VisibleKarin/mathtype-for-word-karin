@@ -1,6 +1,6 @@
 # MathType for Word - Karin Fork
 
-**v0.3.0** · 基於原專案 v1.4.3
+**v0.3.1** · 基於原專案 v1.4.3
 
 完整說明請參閱 [README 的簡體中文版](README.md#简体中文)；英文版位於同一文件上方。
 

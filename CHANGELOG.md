@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [0.3.1] - 2026-12-27
+
+- Document the online-editor DOCX round-trip problem in both README languages: MathType equations are OLE objects and editors such as Feishu/Lark Docs can wrap them in `INCLUDEPICTURE` fields or replace them with editor-specific OMML (`LarkEquation`), leaving pages visually intact while damaging MathType editability.
+- Add plain-language guidance to `SKILL.md` for explaining detected online-editor damage to a user and asking them to restore from the original or a clean backup before editing a local copy.
+- Align skill, MCP server, plugin and README versions; regenerate the portable distribution archives.
+
 ## [0.3.0] - 2026-12-27
 
 - Extend `inspect_mathtype_equations` with DOCX package structure counts (`word_builtin_omath`, `w:object` elements, `INCLUDEPICTURE` fields, `ooxWord://` targets, `LarkEquation` markers, embedding files), an OLE `fingerprint`, and an `integrity` summary that detects online-editor-saved MathType damage.
