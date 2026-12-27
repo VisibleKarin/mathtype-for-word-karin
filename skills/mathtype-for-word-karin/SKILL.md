@@ -1,10 +1,10 @@
 ---
 name: mathtype-for-word-karin
-description: Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
+description: v0.2.1 — Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 0.2.0
+  version: 0.2.1
 ---
 
 # MathType for Word - Karin Fork

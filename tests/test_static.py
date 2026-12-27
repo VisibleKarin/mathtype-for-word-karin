@@ -283,7 +283,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-word-karin/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "0.2.0"
+        expected = "0.2.1"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",
@@ -295,6 +295,7 @@ class StaticContractTests(unittest.TestCase):
         skill = (ROOT / "skills" / "mathtype-for-word-karin" / "SKILL.md").read_text(encoding="utf-8")
         server = (ROOT / "scripts" / "mcp_server.py").read_text(encoding="utf-8")
         self.assertIn(f"version: {expected}", skill)
+        self.assertIn(f"description: v{expected} ", skill)
         self.assertIn(f"author: {expected_author}", skill)
         self.assertIn(f'SERVER_VERSION = "{expected}"', server)
         changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")

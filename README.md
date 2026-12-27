@@ -1,6 +1,6 @@
 # MathType for Word - Karin Fork
 
-**v0.2.0** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
+**v0.2.1** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
 
 ## English
 
@@ -21,7 +21,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 
 > **Upstream includes academic equation-style standardization. This fork focuses on faithfully reproducing the supplied math and its numbering.** Existing content, styles and surrounding prose are preserved within the supported scope, including source inconsistencies. For newly created equations, academic style and its correctness depend on the AI model, the user's instructions and any enabled writing skills. Review the actual rendered result.
 
-| Area | Original skill (1.4.3) | Karin Fork (0.2.0) |
+| Area | Original skill (1.4.3) | Karin Fork (0.2.1) |
 |---|---|---|
 | Scope and style | Academic style guidance and standardization | Faithful reproduction and specified math edits |
 | Inline expressions | Mainly MathType marker conversion | Word characters where faithful, MathType for richer structures |
@@ -60,7 +60,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 ## 简体中文
 
-**v0.2.0** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
+**v0.2.1** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
 
 这是一个面向 AI 的个人 fork，用于 Word 中数学表达式、公式、编号及引用的生成与忠实复原。通过本地脚本在后台操作 Office 和 MathType，生成可编辑的公式。也支持 PowerPoint 中的浮动公式。
 
@@ -79,7 +79,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 > **原 skill 包含对公式样式进行统一的规则，本 fork 以忠实复原原稿的数学内容及编号为目标。** 在支持范围内保留原稿内容、样式及周围正文，原稿本身的格式差异也予以保留。新建公式的学术排版规范及其正确性取决于所用 AI 模型、用户要求和启用的相关写作 skill，实际结果仍需检查。
 
-| 对比项 | 原 skill（1.4.3） | 本 skill（0.2.0） |
+| 对比项 | 原 skill（1.4.3） | 本 skill（0.2.1） |
 |---|---|---|
 | 职责与样式 | 包含学术样式规范和统一规则 | 忠实复原及指定的数学内容修改 |
 | 行内表达式 | 以 MathType 标记转换为主 | 能忠实复现时优先使用 Word 字符，复杂结构使用 MathType |

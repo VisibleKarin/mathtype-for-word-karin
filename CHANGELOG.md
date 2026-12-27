@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [0.2.1] - 2026-12-27
+
+- Show the skill version at the start of the `SKILL.md` frontmatter `description` so hosts that display the description also show which version is installed.
+- Align skill, MCP server and plugin versions, and regenerate the portable distribution archives.
+
 ## [0.2.0] - 2026-12-23
 
 This release advances the personal fork's independent version from 0.1.0 to 0.2.0 (upstream baseline 1.4.3).
