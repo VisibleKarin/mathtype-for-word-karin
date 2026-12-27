@@ -1,6 +1,6 @@
 # MathType for Word - Karin Fork
 
-**v0.3.1** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
+**v0.3.2** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
 
 ## English
 
@@ -21,7 +21,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 
 > **Upstream includes academic equation-style standardization. This fork focuses on faithfully reproducing the supplied math and its numbering.** Existing content, styles and surrounding prose are preserved within the supported scope, including source inconsistencies. For newly created equations, academic style and its correctness depend on the AI model, the user's instructions and any enabled writing skills. Review the actual rendered result.
 
-| Area | Original skill (1.4.3) | Karin Fork (0.3.1) |
+| Area | Original skill (1.4.3) | Karin Fork (0.3.2) |
 |---|---|---|
 | Scope and style | Academic style guidance and standardization | Faithful reproduction and specified math edits |
 | Inline expressions | Mainly MathType marker conversion | Word characters where faithful, MathType for richer structures |
@@ -43,7 +43,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 
 MathType equations in a DOCX are embedded OLE objects (`Equation.DSMT4`, `word/embeddings/oleObject*.bin`). Online document editors such as Feishu/Lark Docs rewrite the DOCX on save; they may wrap those objects in `INCLUDEPICTURE` picture fields (targeting `ooxWord://...`) or convert a formula into their own OMML control (`LarkEquation`). The page may still show formulas, but the underlying MathType objects are no longer editable in MathType. This is not caused by MathType or desktop Word; it is a lossy round-trip by the online editor.
 
-Run `inspect_mathtype_equations` before editing. If `integrity.status` is `online_editor_damage_suspected` (for example `include_picture_fields`, `ooxword_targets` or `lark_equation_markers` appear in `structure`), local mutating commands refuse that source. Restore the original or a clean backup, work on a local copy, and do not save the original again in an online editor. If you need to explain this to a user, keep it plain: “This DOCX was saved by an online document editor, which turned some editable MathType equations into picture fields or the editor's own formula format. The page may still look normal, but the MathType objects underneath were damaged. Please restore from the original or a backup and edit a local copy; do not re-save the original in the online editor.”
+Run `inspect_mathtype_equations` before editing. If `integrity.status` is `online_editor_damage_suspected` (for example `include_picture_fields`, `ooxword_targets` or `lark_equation_markers` appear in `structure`), local mutating commands refuse that source. Restore the original or a clean backup, work on a local copy, and do not save the original again in an online editor. If you need to explain this to a user, keep it plain: “This DOCX was saved by an online document editor, which turned some editable MathType equations into picture fields or the editor's own formula format. The page may still look normal, but the MathType objects underneath were damaged. Please restore from the original or a backup and edit a local copy; do not re-save the original in the online editor.” If no original or backup is available, ask whether the user wants to try rebuilding the affected formulas from available preview images or OMML on a working copy; rebuilding is best-effort and cannot guarantee identical internal structure, fonts, sizes, numbering or references.
 
 ### Current limitations
 
@@ -67,7 +67,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 ## 简体中文
 
-**v0.3.1** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
+**v0.3.2** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
 
 这是一个面向 AI 的个人 fork，用于 Word 中数学表达式、公式、编号及引用的生成与忠实复原。通过本地脚本在后台操作 Office 和 MathType，生成可编辑的公式。也支持 PowerPoint 中的浮动公式。
 
@@ -86,7 +86,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 > **原 skill 包含对公式样式进行统一的规则，本 fork 以忠实复原原稿的数学内容及编号为目标。** 在支持范围内保留原稿内容、样式及周围正文，原稿本身的格式差异也予以保留。新建公式的学术排版规范及其正确性取决于所用 AI 模型、用户要求和启用的相关写作 skill，实际结果仍需检查。
 
-| 对比项 | 原 skill（1.4.3） | 本 skill（0.3.1） |
+| 对比项 | 原 skill（1.4.3） | 本 skill（0.3.2） |
 |---|---|---|
 | 职责与样式 | 包含学术样式规范和统一规则 | 忠实复原及指定的数学内容修改 |
 | 行内表达式 | 以 MathType 标记转换为主 | 能忠实复现时优先使用 Word 字符，复杂结构使用 MathType |
@@ -108,7 +108,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 DOCX 中的 MathType 公式是内嵌 OLE 对象（`Equation.DSMT4`、`word/embeddings/oleObject*.bin`）。飞书／Lark 文档等在线文档编辑器在保存时会重新生成 DOCX，可能把这些对象包进 `INCLUDEPICTURE` 图片域（目标为 `ooxWord://...`），或把公式改成编辑器自己的 OMML 控件（`LarkEquation`）。页面上的公式看起来仍然正常，但底层 MathType 对象已经不能在 MathType 中继续编辑。这不是 MathType 或桌面版 Word 造成的，而是在线编辑器对 DOCX 的往返转换不保真。
 
-编辑前先调用 `inspect_mathtype_equations`。如果 `integrity.status` 为 `online_editor_damage_suspected`（例如 `structure` 中出现 `include_picture_fields`、`ooxword_targets` 或 `lark_equation_markers`），本地修改命令会拒绝这个源文件。请从原稿或干净备份恢复，在本地副本上修改，并提醒用户不要再次在在线编辑器中保存原稿。向用户解释时，可以用简明易懂的说法：“这份 DOCX 被在线文档编辑器保存过一次，编辑器把其中一些可编辑的 MathType 公式变成了图片域或它自己的公式格式。页面上公式看着还在，但底层的 MathType 对象已经受损。请用原稿或备份恢复，在本地副本上修改，不要再次在在线编辑器里保存原稿。”
+编辑前先调用 `inspect_mathtype_equations`。如果 `integrity.status` 为 `online_editor_damage_suspected`（例如 `structure` 中出现 `include_picture_fields`、`ooxword_targets` 或 `lark_equation_markers`），本地修改命令会拒绝这个源文件。请从原稿或干净备份恢复，在本地副本上修改，并提醒用户不要再次在在线编辑器中保存原稿。向用户解释时，可以用简明易懂的说法：“这份 DOCX 被在线文档编辑器保存过一次，编辑器把其中一些可编辑的 MathType 公式变成了图片域或它自己的公式格式。页面上公式看着还在，但底层的 MathType 对象已经受损。请用原稿或备份恢复，在本地副本上修改，不要再次在在线编辑器里保存原稿。”如果没有原稿或备份，可以询问用户是否要在工作副本上尝试从现有预览图或 OMML 重建受损公式，同时说明重建只能尽量还原内容，不保证内部结构、字体字号、编号引用完全一致。
 
 ### 目前的主要限制
 

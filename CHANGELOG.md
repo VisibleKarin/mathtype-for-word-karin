@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [0.3.2] - 2026-12-27
+
+- Extend the online-editor damage explanation guidance: when no original or clean backup is available, ask whether the user wants to attempt rebuilding affected MathType formulas from visible preview images or OMML on a working copy; state that rebuilding is best-effort content reconstruction and cannot guarantee identical internal structure, fonts, sizes, numbering or references, and never overwrite the damaged original.
+- Mirror the recovery-choice wording in both README languages and align skill, MCP server, plugin and README versions; regenerate the portable distribution archives.
+
 ## [0.3.1] - 2026-12-27
 
 - Document the online-editor DOCX round-trip problem in both README languages: MathType equations are OLE objects and editors such as Feishu/Lark Docs can wrap them in `INCLUDEPICTURE` fields or replace them with editor-specific OMML (`LarkEquation`), leaving pages visually intact while damaging MathType editability.

@@ -283,7 +283,7 @@ class StaticContractTests(unittest.TestCase):
                     self.assertTrue(same(skill.read(f"mathtype-for-word-karin/{name}"), path))
 
     def test_release_versions_are_aligned(self) -> None:
-        expected = "0.3.1"
+        expected = "0.3.2"
         expected_author = "Jia-Ming Zhou (Felimet)"
         for path in (
             ROOT / ".claude-plugin" / "plugin.json",
