@@ -16,6 +16,7 @@ import re
 import struct
 import tempfile
 import zipfile
+from collections import Counter
 from pathlib import Path
 from xml.dom import minidom as DOM
 from xml.etree import ElementTree as ET
@@ -33,6 +34,7 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 O = "urn:schemas-microsoft-com:office:office"
 V = "urn:schemas-microsoft-com:vml"
+MATH = "http://schemas.openxmlformats.org/officeDocument/2006/math"
 REL = "http://schemas.openxmlformats.org/package/2006/relationships"
 MAIN = "word/document.xml"
 
@@ -49,6 +51,134 @@ def xml(data: bytes):
 
 def elements(node, namespace: str, local: str):
     return list(node.getElementsByTagNameNS(namespace, local))
+
+
+def _field_records(doc):
+    """Return field instructions assembled across split w:instrText runs."""
+    records = []
+    stack = []
+    def text(node):
+        return "".join(child.data for child in node.childNodes if child.nodeType == 3)
+    def walk(node):
+        for child in node.childNodes:
+            if child.nodeType != 1:
+                continue
+            if child.namespaceURI == W and child.localName == "fldSimple":
+                records.append({"code": child.getAttributeNS(W, "instr") or "",
+                                "result_object": bool(child.getElementsByTagNameNS(W, "object"))})
+            if child.namespaceURI == W and child.localName == "fldChar":
+                kind = child.getAttributeNS(W, "fldCharType")
+                if kind == "begin":
+                    stack.append({"code": [], "in_result": False, "result_object": False})
+                elif kind == "separate" and stack:
+                    stack[-1]["in_result"] = True
+                elif kind == "end" and stack:
+                    frame = stack.pop()
+                    records.append({"code": "".join(frame["code"]),
+                                    "result_object": frame["result_object"]})
+            if (child.namespaceURI == W and child.localName == "instrText"
+                    and stack and not stack[-1]["in_result"]):
+                stack[-1]["code"].append(text(child))
+            if (stack and stack[-1]["in_result"] and child.namespaceURI == W
+                    and child.localName == "object"):
+                stack[-1]["result_object"] = True
+            walk(child)
+    walk(doc)
+    return records
+
+
+def _structure_counts(data):
+    counts = {
+        "word_builtin_omath": 0,
+        "w_object_elements": 0,
+        "include_picture_fields": 0,
+        "include_picture_object_fields": 0,
+        "lark_equation_markers": 0,
+        "ooxword_targets": 0,
+    }
+    for part, raw in data.items():
+        if not part.startswith("word/") or not part.endswith(".xml"):
+            continue
+        doc = xml(raw)
+        counts["word_builtin_omath"] += len(doc.getElementsByTagNameNS(MATH, "oMath"))
+        counts["w_object_elements"] += len(elements(doc, W, "object"))
+        counts["lark_equation_markers"] += sum(
+            1 for tag in elements(doc, W, "tag")
+            if "LarkEquation" in (tag.getAttributeNS(W, "val") or ""))
+        for field in _field_records(doc):
+            code = field["code"]
+            if re.search(r"(?i)(?:^|\s)INCLUDEPICTURE(?:\s|$)", code):
+                counts["include_picture_fields"] += 1
+                if field["result_object"]:
+                    counts["include_picture_object_fields"] += 1
+            counts["ooxword_targets"] += code.lower().count("ooxword://")
+    counts["embedding_files"] = sum(1 for name in data if name.startswith("word/embeddings/"))
+    return counts
+
+
+def _integrity_summary(objects, structure):
+    damage = bool(structure["lark_equation_markers"] or structure["include_picture_object_fields"]
+                  or (structure["include_picture_fields"] and structure["ooxword_targets"]))
+    alerts = [name for name in ("include_picture_fields", "include_picture_object_fields",
+                                "ooxword_targets", "lark_equation_markers")
+              if structure[name]]
+    return {
+        "status": ("online_editor_damage_suspected" if damage
+                   else "review_required" if alerts else "clean"),
+        "protected_document": bool(objects or structure["w_object_elements"]
+                                   or structure["embedding_files"]),
+        "online_editor_damage_suspected": damage,
+        "editable_source_allowed": not damage,
+        "alerts": alerts,
+    }
+
+
+def _fingerprint(package):
+    return {
+        "equation_count": len(package.objects),
+        "native_sha256_sequence": [row["native_sha256"] for row in package.objects],
+        "active_embedding_parts": sorted({row["embedding"] for row in package.objects}),
+        "active_preview_parts": sorted({row["preview"] for row in package.objects if row["preview"]}),
+        "preview_formats": sorted({Path(row["preview"]).suffix.lower().lstrip(".")
+                                   for row in package.objects if row["preview"]}),
+    }
+
+
+def _compare_to_baseline(base, current):
+    base_fp, current_fp = _fingerprint(base), _fingerprint(current)
+    keys = sorted(set(base.structure) | set(current.structure))
+    differences = {key: {"baseline": base.structure.get(key, 0), "current": current.structure.get(key, 0)}
+                   for key in keys if base.structure.get(key, 0) != current.structure.get(key, 0)}
+    critical_keys = {"w_object_elements", "word_builtin_omath", "include_picture_fields",
+                     "include_picture_object_fields", "lark_equation_markers", "ooxword_targets"}
+    critical_differences = {k: v for k, v in differences.items() if k in critical_keys}
+    base_seq, current_seq = base_fp["native_sha256_sequence"], current_fp["native_sha256_sequence"]
+    same_count = base_fp["equation_count"] == current_fp["equation_count"]
+    same_sequence = base_seq == current_seq
+    same_embeddings = base_fp["active_embedding_parts"] == current_fp["active_embedding_parts"]
+    same_previews = base_fp["active_preview_parts"] == current_fp["active_preview_parts"]
+    same_preview_formats = base_fp["preview_formats"] == current_fp["preview_formats"]
+    current_missing_preview = sum(1 for row in current.objects if not row["preview"])
+    return {
+        "baseline_path": str(base.path),
+        "baseline_source_sha256": base.digest,
+        "baseline_equation_count": base_fp["equation_count"],
+        "current_equation_count": current_fp["equation_count"],
+        "same_equation_count": same_count,
+        "same_native_sha256_sequence": same_sequence,
+        "same_active_embedding_parts": same_embeddings,
+        "same_active_preview_parts": same_previews,
+        "same_preview_formats": same_preview_formats,
+        "current_objects_missing_preview": current_missing_preview,
+        "baseline_integrity_status": base.integrity["status"],
+        "current_integrity_status": current.integrity["status"],
+        "new_alerts": [a for a in current.integrity["alerts"] if a not in base.integrity["alerts"]],
+        "missing_native_sha256": list((Counter(base_seq) - Counter(current_seq)).elements()),
+        "added_native_sha256": list((Counter(current_seq) - Counter(base_seq)).elements()),
+        "structure_differences": differences,
+        "preserved": bool(same_count and same_sequence and same_preview_formats and not current_missing_preview
+                          and not critical_differences),
+    }
 
 
 def stream(data: bytes, wanted: str = "Equation Native") -> bytes:
@@ -348,6 +478,8 @@ class Package:
                 self.objects.append({"part": part, "index": index, "native_sha256": sha(payload),
                                      "embedding": embedding, "preview": preview,
                                      "object_id": ole.getAttribute("ObjectID"), "_node": obj})
+        self.structure = _structure_counts(self.data)
+        self.integrity = _integrity_summary(self.objects, self.structure)
 
     def rows(self):
         return [{k: v for k, v in row.items() if not k.startswith("_")} for row in self.objects]
@@ -366,10 +498,15 @@ class Package:
         return row
 
 
-def inspect_document(document_path):
+def inspect_document(document_path, baseline_path=None):
     p = Package(document_path)
-    return {"ok": True, "document_path": str(p.path), "source_sha256": p.digest,
-            "equations": p.rows(), "scope": "DOCX package; no Office session or internal Full-size readback"}
+    result = {"ok": True, "document_path": str(p.path), "source_sha256": p.digest,
+              "equations": p.rows(), "fingerprint": _fingerprint(p),
+              "structure": p.structure, "integrity": p.integrity,
+              "scope": "DOCX package; no Office session or internal Full-size readback"}
+    if baseline_path:
+        result["baseline_comparison"] = _compare_to_baseline(Package(baseline_path), p)
+    return result
 
 
 def _diagnosis_mapping(package, rows, plan, annotations):
@@ -643,6 +780,10 @@ def _outside_targets(raw, indices):
 
 
 def _output_path(source, output_path, overwrite):
+    if source.integrity["online_editor_damage_suspected"]:
+        raise ValueError("Source shows online-editor-saved MathType damage (INCLUDEPICTURE/ooxWord/LarkEquation); "
+                         "restore from the original or a clean backup before editing. "
+                         "inspect_mathtype_equations reports the structure and fingerprint details.")
     output = Path(output_path).resolve()
     if output == source.path or output.suffix.lower() != ".docx":
         raise ValueError("Output must be a distinct .docx file.")
@@ -1296,11 +1437,12 @@ def main():
     parser.add_argument("--output")
     parser.add_argument("--manifest")
     parser.add_argument("--donor")
+    parser.add_argument("--baseline")
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
     try:
         if args.action == "inspect":
-            result = inspect_document(args.input)
+            result = inspect_document(args.input, args.baseline)
         elif args.action == "diagnose":
             result = diagnose_document(args.input, args.manifest)
         elif not args.output or not args.manifest:

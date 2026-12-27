@@ -1,6 +1,6 @@
 # MathType for Word - Karin Fork
 
-**v0.2.1** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
+**v0.3.0** · Based on upstream v1.4.3 · [Changelog](CHANGELOG.md) · [简体中文](#简体中文)
 
 ## English
 
@@ -21,7 +21,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 
 > **Upstream includes academic equation-style standardization. This fork focuses on faithfully reproducing the supplied math and its numbering.** Existing content, styles and surrounding prose are preserved within the supported scope, including source inconsistencies. For newly created equations, academic style and its correctness depend on the AI model, the user's instructions and any enabled writing skills. Review the actual rendered result.
 
-| Area | Original skill (1.4.3) | Karin Fork (0.2.1) |
+| Area | Original skill (1.4.3) | Karin Fork (0.3.0) |
 |---|---|---|
 | Scope and style | Academic style guidance and standardization | Faithful reproduction and specified math edits |
 | Inline expressions | Mainly MathType marker conversion | Word characters where faithful, MathType for richer structures |
@@ -29,7 +29,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 | Existing equations | Equation creation and scanning | Targeted conversion of Word equations, local MathType replacement and main-size changes |
 | Multi-row equations | TeX translation and array approximation | Native multi-row layout with centring, relation alignment and explicit anchors |
 | Styles and symbols | MathType TeX translator | Additional native writing for supported accents, scripts and explicit bold styles |
-| Verification | Objects, numbers and references | Adds SDK preflight, structural readback and alignment diagnostics |
+| Verification | Objects, numbers and references | Adds SDK preflight, structural readback, alignment diagnostics, online-editor damage detection and baseline OLE fingerprint comparison |
 | Clipboard | PowerPoint transfer uses the shared clipboard | Word internal-size work avoids clipboard writes. PowerPoint transfer still uses it |
 
 1. **Native numbering and references.** Supports numbers such as `(1)`, `(2-1)` and `(2.3.1)`. MathType equation chapters and sections are specified independently of Word headings and sections, and references are managed by MathType.
@@ -37,6 +37,7 @@ See [installation and updating](skills/mathtype-for-word-karin/references/instal
 3. **Local conversion and editing.** Convert selected Word equations (OMML) using reviewed TeX, replace existing MathType objects or explicitly change their internal Full (main size). Work on a copy while preserving surrounding paragraphs, comments and existing fields.
 4. **Native equation creation.** A supported TeX subset can be written directly as native MathType objects, including multi-line derivations with one explicit alignment point per row and centred stacks. Supported accents and upright/italic bold can be represented explicitly. Use the established translator or a reviewed donor when appropriate.
 5. **Verification and interference.** Preflight the native SDK for internal-size operations. Compare saved formula structures with reviewed input where supported, and inspect the visual result. The Word internal-size route avoids the shared clipboard, while PowerPoint transfers can still overwrite copied content.
+6. **Online-editor damage protection.** `inspect_mathtype_equations` reports OLE fingerprints and DOCX structure counts: `INCLUDEPICTURE`-wrapped objects, `ooxWord://` targets and `LarkEquation` markers are flagged as online-editor damage, local edits refuse such a source, and an optional `baseline_path` compares a saved document with its pre-edit copy.
 
 ### Current limitations
 
@@ -60,7 +61,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 ## 简体中文
 
-**v0.2.1** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
+**v0.3.0** · 基于原项目 v1.4.3 · [更新记录](CHANGELOG.md)
 
 这是一个面向 AI 的个人 fork，用于 Word 中数学表达式、公式、编号及引用的生成与忠实复原。通过本地脚本在后台操作 Office 和 MathType，生成可编辑的公式。也支持 PowerPoint 中的浮动公式。
 
@@ -79,7 +80,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 
 > **原 skill 包含对公式样式进行统一的规则，本 fork 以忠实复原原稿的数学内容及编号为目标。** 在支持范围内保留原稿内容、样式及周围正文，原稿本身的格式差异也予以保留。新建公式的学术排版规范及其正确性取决于所用 AI 模型、用户要求和启用的相关写作 skill，实际结果仍需检查。
 
-| 对比项 | 原 skill（1.4.3） | 本 skill（0.2.1） |
+| 对比项 | 原 skill（1.4.3） | 本 skill（0.3.0） |
 |---|---|---|
 | 职责与样式 | 包含学术样式规范和统一规则 | 忠实复原及指定的数学内容修改 |
 | 行内表达式 | 以 MathType 标记转换为主 | 能忠实复现时优先使用 Word 字符，复杂结构使用 MathType |
@@ -87,7 +88,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 | 已有公式 | 生成与扫描公式 | 选定 Word 公式的转换、MathType 局部替换及内部主字号调整 |
 | 多行公式 | TeX 转换及 array 近似 | 原生多行，支持居中、关系符对齐及显式对齐点 |
 | 样式与符号 | MathType TeX 翻译器 | 增加支持范围内的重音、上下标及显式粗体样式原生写入 |
-| 检查机制 | 对象、编号及引用检查 | 增加 SDK 预检、结构读回及对齐诊断 |
+| 检查机制 | 对象、编号及引用检查 | 增加 SDK 预检、结构读回、对齐诊断、在线编辑器损坏检测及基线 OLE 指纹对比 |
 | 剪贴板 | PowerPoint 转移使用共享剪贴板 | Word 内部字号处理避免写入剪贴板，PowerPoint 转移仍会占用 |
 
 1. **原生编号与引用。** 支持 `(1)`、`(2-1)`、`(2.3.1)` 等编号。MathType 的公式章、节独立于 Word 标题和分节，需明确指定边界。编号与文内引用由 MathType 管理。
@@ -95,6 +96,7 @@ Based on [mathtype-for-word](https://github.com/felimet/mathtype-for-word) by **
 3. **局部转换和修改。** 根据经核对的 TeX 转换选定的 Word 自带公式（OMML），替换已有 MathType 对象，或按要求调整内部 Full（主字号）。在工作副本上操作，保留周围段落、批注及已有字段。
 4. **原生公式写入。** 支持直接写入一定范围内的 TeX 结构，包括每行一个显式对齐点的多行推导及居中多行，并可明确区分受支持的重音、粗直体和粗斜体。也可按实际情况使用原有转换路线或经核对的替换公式（donor）。
 5. **验证与减少干扰。** 内部字号操作增加 SDK 预检，并在支持范围内对照保存后的公式结构及输入，仍需查看实际外观。Word 内部字号处理避免写入共享剪贴板，PowerPoint 转移仍可能覆盖用户复制的内容。
+6. **在线编辑器损坏防护。** `inspect_mathtype_equations` 报告 OLE 指纹与 DOCX 结构计数：被 `INCLUDEPICTURE` 包裹的对象、`ooxWord://` 目标及 `LarkEquation` 标记会被识别为在线编辑器损坏，本地编辑会拒绝此类源文件；可选 `baseline_path` 用于与编辑前副本对比。
 
 ### 目前的主要限制
 

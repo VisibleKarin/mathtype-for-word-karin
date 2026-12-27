@@ -6,6 +6,16 @@ Use these tools for existing `Equation.DSMT4` objects, especially paragraphs mix
 
 Call `inspect_mathtype_equations(document_path)` first. It reads the DOCX package without Office and returns `source_sha256` plus each equation's `part`, one-based `index` within that part, `native_sha256`, embedding and preview paths. Indices describe this saved input, not permanent object identities. Reinspect after any source edit; Word may also reassign ObjectID/ShapeID and comment IDs during SaveAs. Inspect does not report internal Full size.
 
+The same report carries an OLE `fingerprint` (`equation_count`, ordered `native_sha256_sequence`, active embedding/preview parts and preview formats), DOCX `structure` counts (`word_builtin_omath`, `w_object_elements`, `include_picture_fields`, `include_picture_object_fields`, `ooxword_targets`, `lark_equation_markers`, `embedding_files`) and an `integrity` summary (`status`, `protected_document`, `online_editor_damage_suspected`, `editable_source_allowed`, `alerts`). An unmodified MathType source should report the expected equation count, `preview_formats` such as `wmf`, and `integrity.status: clean` (or `review_required` for unrelated picture fields without online-editor markers).
+
+### Online-editor-damaged documents
+
+Online document editors can save a DOCX while wrapping MathType OLE objects in `INCLUDEPICTURE` fields whose target uses `ooxWord://…png`, rewriting an equation as a `LarkEquation`-tagged OMML control, or dropping an OLE embedding. The page may still show formulas, so never judge by previews. When `integrity.status` is `online_editor_damage_suspected` (the report lists `include_picture_fields`, `include_picture_object_fields`, `ooxword_targets` and/or `lark_equation_markers`), stop: preserve that file for diagnosis and restore the affected objects from the original or a clean backup. Do not treat an `INCLUDEPICTURE`-wrapped OLE object as an ordinary picture, and do not continue local edits on it: `format`, `replace`, `native-*` and `beside` refuse such a source with an `online-editor-saved MathType damage` error before writing anything.
+
+### Compare with a pre-edit baseline
+
+Pass `baseline_path` (CLI: `--baseline`) to inspect to compare a saved DOCX against an earlier copy. `baseline_comparison` reports `same_equation_count`, `same_native_sha256_sequence`, `same_active_embedding_parts`, `same_active_preview_parts`, `same_preview_formats`, `current_objects_missing_preview`, `structure_differences`, `new_alerts`, `missing_native_sha256`, `added_native_sha256` and the overall `preserved` flag. For a non-formula edit, require `preserved: true`: same count, same ordered native sequence, same preview format with no missing previews, no new structural alerts and no critical structure differences. Word may rename embedding/preview parts on SaveAs, so path renames alone are informational; changed `native_sha256` values are not. For an authorized MathType edit, expect only the selected target hashes to change and confirm every unselected hash remains.
+
 Write a local edit plan (different from the marker-render manifest):
 
 ```json
@@ -103,6 +113,7 @@ From the full plugin root (use absolute paths):
 
 ```powershell
 python scripts/mathtype_local.py inspect --input $sourceDocx
+python scripts/mathtype_local.py inspect --input $outputDocx --baseline $sourceDocx
 python scripts/mathtype_local.py diagnose --input $sourceDocx --manifest $diagnoseManifest
 python scripts/mathtype_local.py format --input $sourceDocx --output $outputDocx --manifest $localPlan
 python scripts/mathtype_local.py replace --input $sourceDocx --output $outputDocx --manifest $localPlan --donor $donorDocx
@@ -117,6 +128,7 @@ The same actions are the CLI equivalents of `inspect_mathtype_equations`, `diagn
 - Internal-size formatting currently supports inline equations in the main document, MTEF 5, with the installed native SDK and vendor blank template. Other stories and floating objects require separate work. x86 is live tested; x64 compilation is routed by DLL machine type but is not live tested.
 - Package replacement requires a single VML shape/preview and an object-only Word run (other runs in the same paragraph can contain any text/fields/breaks). Shared embeddings/previews, signed packages, differing preview formats and unsupported containers are refused. An object sharing its own run with text/breaks must first be isolated in a working copy; never delete that text.
 - The output is published atomically after package validation; failure leaves the source and any existing destination intact. No broad empty-paragraph cleanup is performed: intentional blank paragraphs and anchored breaks are preserved.
+- Online-editor-damaged input is refused by all local mutating actions (`format`, `replace`, `native-chain`, `native-math`, `native-multiline`, `beside`) with an error before publication. Restore the original or a clean backup; inspect reports the damaged structure but never repairs it.
 - Structure/preservation reports do not prove legibility or mathematical equivalence under arbitrary algebraic rewrites. Inspect a PDF/page render, especially for long fractions, matrices and exact line-height documents. Use the document workflow's existing renders when available.
 - Do not publish private manuscripts, exported comments, vendor DLL/WLL/template files or historical logs as fixtures. The repository's local integration uses synthetic text and installed commercial components.
 

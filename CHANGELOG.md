@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. The format follows
 [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/). Each release also lists upgrade notes and known limitations.
 
+## [0.3.0] - 2026-12-27
+
+- Extend `inspect_mathtype_equations` with DOCX package structure counts (`word_builtin_omath`, `w:object` elements, `INCLUDEPICTURE` fields, `ooxWord://` targets, `LarkEquation` markers, embedding files), an OLE `fingerprint`, and an `integrity` summary that detects online-editor-saved MathType damage.
+- Local mutating actions (`format`, `replace`, `native-chain`, `native-math`, `native-multiline`, `beside`) now refuse an online-editor-damaged source so it cannot be treated as a normal editable MathType document; restore from the original or a clean backup instead.
+- Add optional `baseline_path` / `--baseline` to `inspect_mathtype_equations` / `mathtype_local.py inspect` to compare equation count, ordered `native_sha256` sequence, active embedding/preview parts, preview formats and structure counts against a pre-edit DOCX.
+- Document the online-editor damage workflow and baseline comparison in `SKILL.md`, `references/local-equation-edits.md`, `references/troubleshooting.md`, README and validation gates; add synthetic regression tests. Align skill, MCP server and plugin versions and regenerate the portable distribution archives.
+
 ## [0.2.1] - 2026-12-27
 
 - Show the skill version at the start of the `SKILL.md` frontmatter `description` so hosts that display the description also show which version is installed.

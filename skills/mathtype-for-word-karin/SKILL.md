@@ -1,10 +1,10 @@
 ---
 name: mathtype-for-word-karin
-description: v0.2.1 — Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
+description: v0.3.0 — Faithfully reproduce or convert selected mathematical expressions and equations in Word and PowerPoint, with MathType-native Word numbering and references. Prefer Word characters only when they preserve the source appearance and structure; use MathType for unsupported structures. Preserve surrounding prose and source typography; this skill does not edit manuscripts or enforce writing conventions.
 license: MIT
 metadata:
   author: Jia-Ming Zhou (Felimet)
-  version: 0.2.1
+  version: 0.3.0
 ---
 
 # MathType for Word - Karin Fork
@@ -36,6 +36,7 @@ Reproduce selected expressions, equations and numbering as supplied. Change only
 - Never substitute Word numbered lists, captions, `SEQ Equation`, OMath, images, or manually typed numbers for requested MathType equations/fields. Ordinary prose variables and Word sub/superscripts may remain text. Use a fallback for requested equations only when explicitly accepted and clearly labeled.
 - PowerPoint equations are centered, floating `Equation.DSMT4` OLE objects. PowerPoint has no MathType-native equivalent of Word's equation-number/reference fields, so do not imitate them with typed numbers or links.
 - Match each selected symbol's actual source style. Do not standardize its occurrences across equations, prose, captions or definitions according to an inferred mathematical role.
+- Never treat a DOCX saved by an online document editor as an editable MathType source. Inspect before editing; if `integrity.online_editor_damage_suspected` is true (for example `INCLUDEPICTURE` fields wrapping OLE objects, `ooxWord://` targets, `LarkEquation` markers, lost native objects or unexpected OMML), stop and restore from the original or a clean backup. Local mutating commands refuse such a source; do not treat a field-wrapped OLE object as an ordinary picture.
 - Keep Word, PowerPoint, and MathType automation silent: leave application windows hidden, suppress modal alerts, do not steal focus, and do not automate visible UI with mouse, keyboard, `AppActivate`, or `SendKeys`. If a step cannot run silently, stop and report the limitation.
 
 ## Terminal selection
@@ -88,7 +89,7 @@ Expressions retained or reproduced as Word characters bypass the MathType marker
 
 1. Preserve the input DOCX and choose an explicit output path.
 2. Call `probe_mathtype_word` once per task, not before every render. Stop on a failed prerequisite; report the exact failed check.
-3. Inspect document context to identify only the requested expressions and reference targets. Preserve source inline/display placement and numbered status using [equation-fidelity.md](references/equation-fidelity.md); do not create numbers or change placement based on mathematical importance. Use ordinary Word characters only after the [inline representation checks](references/inline-representation.md). For unmarked text or OMML, scan, review the source structure and TeX, then mark a working copy. OMML marks use one-based object index and source hash; text marks use exact spans. Preserve surrounding words: mark only the reference number. For in-place conversion, use object-only inline insertion with `numbering: preserve` and `exact_line_spacing: keep`, retaining native fields, tabs, styles and breaks. New display markers alone in their paragraph are for explicitly requested new displays; do not restructure an existing paragraph to fit a tool.
+3. Inspect document context to identify only the requested expressions and reference targets. Preserve source inline/display placement and numbered status using [equation-fidelity.md](references/equation-fidelity.md); do not create numbers or change placement based on mathematical importance. Use ordinary Word characters only after the [inline representation checks](references/inline-representation.md). For existing MathType objects, run `inspect_mathtype_equations` first and check `integrity`; an online-editor-damaged document must be restored before editing. For unmarked text or OMML, scan, review the source structure and TeX, then mark a working copy. OMML marks use one-based object index and source hash; text marks use exact spans. Preserve surrounding words: mark only the reference number. For in-place conversion, use object-only inline insertion with `numbering: preserve` and `exact_line_spacing: keep`, retaining native fields, tabs, styles and breaks. New display markers alone in their paragraph are for explicitly requested new displays; do not restructure an existing paragraph to fit a tool.
 4. Create a schema v1 JSON manifest. Read [workflow-and-schema.md](references/workflow-and-schema.md) for the exact contract and examples.
 5. Encode the actual source appearance and grouping. Do not add lead-ins, definitions, units, punctuation, or style corrections. If a feature cannot be reproduced by the selected route, keep it or report that specific limitation rather than applying a convention.
 6. Call `render_mathtype_word_document`. Do not edit the same DOCX concurrently in Word. Manifests whose equations plus references exceed `batch_size` (default 40) render in fresh Word sessions with checkpoints; a foreground render runs all of them in one tool call, which can outlast the client's time limit (Codex: 1200 s with the plugin), so for such manifests pass `background: true` and poll `get_mathtype_render_status` while its status is `queued` or `running`, and stop on any other status. On `interrupted`, call render again with the same paths (and `background: true` again) to resume from the last checkpoint. On `failed`, read `error` first: a bad marker, TeX, or validation result needs a corrected manifest or document, which starts the job over.
@@ -118,7 +119,7 @@ The bundled local MCP server (`scripts/mcp_server.py`) exposes the 20 tools belo
 - `get_mathtype_render_status`: progress, log tail, and final result of a render job, keyed by its output path.
 - `validate_mathtype_word_document`: read-only structural validation.
 - `update_mathtype_word_fields`: update number/reference fields after moving, adding, or deleting equations.
-- `inspect_mathtype_equations`: inspect DOCX object indices, native hashes and relationships without Office; use the result to select existing objects.
+- `inspect_mathtype_equations`: inspect DOCX object indices, native hashes, relationships, package structure counts (`word_builtin_omath`, `INCLUDEPICTURE` fields, `ooxWord://` targets, `LarkEquation` markers, `w:object` elements) and `integrity` status without Office; pass `baseline_path` to compare OLE fingerprints with an earlier DOCX. Mutating local tools refuse online-editor-damaged sources.
 - `diagnose_mathtype_equations`: report each saved object's actual structure without Office or file changes. Bind expected TeX with reviewed `target` selectors and the CURRENT diagnosed document's hash from `inspect_mathtype_equations`; an ordinary render manifest can instead auto-match only unique, exact saved TeX annotations. Never infer correspondence from array order or equal counts. Missing/ambiguous matches stay `unmatched`, run intrinsic checks only, and make `summary.ready` false. Consult `mapping_coverage`, each object's `mapping_status`, and `tex_compared` separately from its verdict (`ok`, `degraded`, `unreadable`); supported native multi-row blocks compare row contents/counts, alignment and exact native marks; a proven multi-row mismatch advises `native_multiline`. Without expected TeX, PILE alignment is unknown rather than wrong. A matched request can still be outside both comparison surfaces. See [diagnosis mapping](references/native-math.md#binding-expected-tex-to-the-correct-object). Advisory only: it never refuses a render or rewrites the file; the next step stays your decision.
 - `format_mathtype_equations`: set selected existing objects' internal Full size, verify saved readback and MathML structure, then publish only local changes.
 - `replace_mathtype_equations`: replace selected objects using a reviewed donor DOCX, including the matching vector preview, geometry and baseline.
@@ -162,7 +163,7 @@ pwsh.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File script
 | `update_mathtype_word_fields` | `mathtype-word.ps1 -Action update -InputPath <docx> [-OutputPath <out.docx>] [-Overwrite]` |
 | `render_mathtype_powerpoint_presentation` | `mathtype-word.ps1 -Action render-pptx -InputPath <pptx> -OutputPath <out.pptx> -ManifestPath <manifest.json>` |
 | `validate_mathtype_powerpoint_presentation` | `mathtype-word.ps1 -Action validate-pptx -InputPath <out.pptx> -ManifestPath <manifest.json>` |
-| `inspect_mathtype_equations` | `python $skill\scripts\mathtype_local.py inspect --input <docx>` |
+| `inspect_mathtype_equations` | `python $skill\scripts\mathtype_local.py inspect --input <docx> [--baseline <baseline.docx>]` |
 | `diagnose_mathtype_equations` | `python $skill\scripts\mathtype_local.py diagnose --input <docx> [--manifest <manifest.json>]` |
 | `format_mathtype_equations` | `python $skill\scripts\mathtype_local.py format --input <docx> --output <out.docx> --manifest <plan.json> [--overwrite]` |
 | `replace_mathtype_equations` | `python $skill\scripts\mathtype_local.py replace --input <docx> --output <out.docx> --manifest <plan.json> --donor <donor.docx> [--overwrite]` |
@@ -219,6 +220,7 @@ The bridge temporarily suppresses blocking dialogs during headless automation an
 ## Editing existing documents
 
 - Inspect existing objects and use the local edit tools for replacement, internal size, or a restricted native calculation chain. Use markers for new equations; the marker renderer cannot directly rewrite an existing OLE object's internals.
+- Record the `inspect_mathtype_equations` `fingerprint`, `structure` and `integrity` before edits. After any save, inspect with `baseline_path` pointing to the pre-edit DOCX and review `baseline_comparison`: non-formula edits must preserve the object count, ordered `native_sha256` sequence and preview format with no new alerts; an authorized equation edit may change only its planned targets. Never deliver a `online_editor_damage_suspected` source or a save whose baseline comparison is not preserved for the authorized scope; restore a clean copy.
 - Preserve the selected source's internal size and visible typography. For conversion, use measured source properties rather than a presumed standard. Choose `full_size_pt: "match_context"` only if matching nearby body size is explicitly requested; ambiguous context then requires an explicit pt value.
 - Word font size, `ScaleWidth`/`ScaleHeight`, and visual shrinkage are not internal-size evidence. A zero scale readback does not establish 100% scaling. Require the saved internal Full-size report.
 - Internal-size formatting reads source/saved MTEF preferences directly without copying equations to the system clipboard; unknown preference records fail without a clipboard fallback. This does not cover the inherited PowerPoint clipboard transfer; warn the user before that route.
@@ -249,6 +251,7 @@ The screenshot-level workflow also includes symbol palettes, equation browsing, 
 Treat any of these as a failed deliverable:
 
 - Missing `Equation.DSMT4` objects.
+- An `inspect_mathtype_equations` `integrity.status` of `online_editor_damage_suspected`, including `INCLUDEPICTURE` fields wrapping OLE objects, `ooxWord://` targets or `LarkEquation` markers; or a baseline comparison that is not `preserved` for the authorized edit scope (new alerts, lost/changed native sequence, lost previews or unexpected structure changes).
 - Any Word built-in `OMath` object when the requested equations must all be MathType; for a local conversion, a count different from the manifest's explicit `expected_remaining_omml`.
 - A numbered equation without `MACROBUTTON MTPlaceRef`, hidden/current `SEQ MTEqn`, or parentheses.
 - A current `MTSec` or `MTChap` component when simple-number mode was requested. These components are legitimate for MathType chapter/section numbering.
@@ -261,6 +264,7 @@ Treat any of these as a failed deliverable:
 ## Failure handling
 
 - If probe fails, use [troubleshooting.md](references/troubleshooting.md); do not silently fall back.
+- If `inspect_mathtype_equations` reports `online_editor_damage_suspected`, stop: preserve the damaged file for diagnosis, restore from the original or a clean backup, and continue on a local copy. Local mutating commands refuse such a source; never reinterpret `INCLUDEPICTURE`-wrapped OLE objects as ordinary images.
 - If Toggle TeX does not create exactly one `Equation.DSMT4` object, preserve the input, stop, and report the equation ID and TeX.
 - If MathType fails to create or resolve `MTReference`, preserve the failed output only for diagnosis and do not present it as complete.
 - If the MCP watchdog reports a timeout, record `bridge_office_pids`, `isolated_office_processes_terminated`, `new_office_pids_left_running`, and the cleanup result, verify the warning preferences were restored (`%APPDATA%\MathTypeForWordAgent\warning-preferences.json` absent means the user's values are back; present means the next render, render-pptx, or configure-defaults call restores them when it takes the bridge lock), then retry only the smallest fixture once before escalating. For `render_mathtype_word_document`, these keys are in the `timeouts` list of the render result, successful or failed, or of `get_mathtype_render_status`; other tools report them at the top level. The watchdog terminates only Office processes the bridge logged as its own; it never terminates other new Word or PowerPoint windows.

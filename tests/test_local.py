@@ -99,6 +99,24 @@ def document(path: Path, token=b"original", prefix="w", shared=False, full=12, s
             z.writestr(f"word/media/preview{i}.wmf", token + b"preview" + bytes([i]))
 
 
+def mark_online_editor_damage(path: Path):
+    """Append the field marker and LarkEquation OMML control seen after an online save."""
+    with zipfile.ZipFile(path) as z:
+        parts = {info.filename: z.read(info) for info in z.infolist()}
+    main = parts[local.MAIN].decode("utf-8")
+    extra = (
+        '<w:p><w:fldSimple w:instr=" INCLUDEPICTURE \\d &quot;ooxWord://word/media/image1.png&quot; '
+        '\\* MERGEFORMATINET "><w:r><w:t>x</w:t></w:r></w:fldSimple></w:p>'
+        '<w:sdt><w:sdtPr><w:tag w:val="LarkEquation:test"/></w:sdtPr><w:sdtContent>'
+        '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">'
+        '<m:r><m:t>Y</m:t></m:r></m:oMath></w:sdtContent></w:sdt>'
+    )
+    parts[local.MAIN] = main.replace("</w:body>", extra + "</w:body>").encode("utf-8")
+    with zipfile.ZipFile(path, "w") as z:
+        for name, data in parts.items():
+            z.writestr(name, data)
+
+
 class LocalEquationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -128,6 +146,42 @@ class LocalEquationTests(unittest.TestCase):
         self.assertEqual(len(report["equations"]), 2)
         self.assertEqual(report["source_sha256"], self.src.digest)
         self.assertEqual(report["equations"][0]["native_sha256"], local.sha(b"\x05" + pref_payload(b"original\x01") + bytes(6)))
+        self.assertEqual(report["fingerprint"]["equation_count"], 2)
+        self.assertEqual(len(report["fingerprint"]["native_sha256_sequence"]), 2)
+        self.assertEqual(report["fingerprint"]["preview_formats"], ["wmf"])
+        self.assertEqual(report["integrity"]["status"], "clean")
+        self.assertTrue(report["integrity"]["protected_document"])
+        self.assertTrue(report["integrity"]["editable_source_allowed"])
+        self.assertEqual(report["structure"]["word_builtin_omath"], 0)
+        self.assertEqual(report["structure"]["include_picture_fields"], 0)
+        self.assertEqual(report["structure"]["lark_equation_markers"], 0)
+
+    def test_online_editor_damage_is_flagged_and_local_edits_refused(self):
+        damaged = self.folder / "damaged.docx"
+        document(damaged)
+        mark_online_editor_damage(damaged)
+        report = local.inspect_document(damaged)
+        self.assertEqual(report["integrity"]["status"], "online_editor_damage_suspected")
+        self.assertFalse(report["integrity"]["editable_source_allowed"])
+        for key in ("include_picture_fields", "ooxword_targets", "lark_equation_markers", "word_builtin_omath"):
+            self.assertGreaterEqual(report["structure"][key], 1)
+        with self.assertRaisesRegex(ValueError, "online-editor-saved"):
+            local.format_equations(damaged, self.output, self.plan)
+        self.assertFalse(self.output.exists())
+
+    def test_baseline_comparison_reports_preservation_and_change(self):
+        same = local.inspect_document(self.source, baseline_path=self.source)["baseline_comparison"]
+        self.assertTrue(same["preserved"])
+        self.assertTrue(same["same_native_sha256_sequence"])
+        self.assertEqual(same["structure_differences"], {})
+        self.write_plan(self.replacement())
+        local.replace_equations(self.source, self.output, self.plan, self.donor)
+        changed = local.inspect_document(self.output, baseline_path=self.source)["baseline_comparison"]
+        self.assertTrue(changed["same_equation_count"])
+        self.assertFalse(changed["same_native_sha256_sequence"])
+        self.assertFalse(changed["preserved"])
+        self.assertEqual(len(changed["missing_native_sha256"]), 1)
+        self.assertEqual(len(changed["added_native_sha256"]), 1)
 
     def test_local_replacement_preserves_every_other_part_and_mixed_paragraph(self):
         self.write_plan(self.replacement())
@@ -475,10 +529,12 @@ File.WriteAllBytes(a[1],(byte[])method.Invoke(null,new object[]{File.ReadAllByte
 
     def test_mcp_offline_inspect_does_not_install_or_launch_office(self):
         with patch.object(mcp_server, "_ensure_powershell", side_effect=AssertionError("offline inspection installed PowerShell")):
-            result = mcp_server._call_tool("inspect_mathtype_equations", {"document_path": str(self.source)})
+            result = mcp_server._call_tool("inspect_mathtype_equations",
+                                           {"document_path": str(self.source), "baseline_path": str(self.source)})
         data = json.loads(result["content"][0]["text"])
         self.assertTrue(data["ok"])
         self.assertEqual(len(data["equations"]), 2)
+        self.assertTrue(data["baseline_comparison"]["preserved"])
 
     def test_native_preflight_is_opt_in_and_connection_failure_is_visible(self):
         with patch.object(mcp_server, "_invoke_bridge", return_value={"ok": True, "word_ready": True}) as invoke:

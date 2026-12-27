@@ -18,7 +18,7 @@ from typing import Any, BinaryIO
 
 
 SERVER_NAME = "mathtype-for-word-karin"
-SERVER_VERSION = "0.2.1"
+SERVER_VERSION = "0.3.0"
 # Absolute: main() leaves the folder the server was started in.
 SCRIPT_PATH = Path(__file__).resolve().with_name("mathtype-word.ps1")
 ENSURE_POWERSHELL_PATH = SCRIPT_PATH.with_name("ensure-pwsh.ps1")
@@ -371,8 +371,15 @@ TOOLS: list[dict[str, Any]] = [
 for _name, _description, _properties, _required, _read_only in (
     ("inspect_mathtype_equations",
      "Inspect existing DOCX MathType objects without Office. Return per-part indices, native SHA-256 fingerprints, "
-     "embedding/preview relationships and a source SHA-256 for a reviewed local edit plan. Does not read internal Full size.",
-     {"document_path": {"type": "string"}}, ["document_path"], True),
+     "embedding/preview relationships, a source SHA-256 for a reviewed local edit plan, and DOCX package structure "
+     "counts (word_builtin_omath, INCLUDEPICTURE fields, ooxWord:// targets, LarkEquation markers, w:object elements). "
+     "integrity reports online-editor damage suspected from INCLUDEPICTURE-wrapped objects, ooxWord:// targets or "
+     "LarkEquation markers; mutating local commands refuse such a source until restored from the original or a clean "
+     "backup. Pass baseline_path to compare equation count, ordered native_sha256 sequence, active embedding/preview "
+     "parts and structure counts with an earlier DOCX. Does not read internal Full size.",
+     {"document_path": {"type": "string"},
+      "baseline_path": {"type": "string", "description": "Optional baseline DOCX to compare OLE fingerprints and structure counts."}},
+     ["document_path"], True),
     ("format_mathtype_equations",
      "Set selected existing DOCX equations' internal Full size using an installed MathType SDK and a private carrier. "
      "Plan full_size_pt accepts numeric pt or match_context for nearby actual body characters, including direct formatting. "
@@ -476,7 +483,7 @@ def _local_equations(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     import mathtype_local
     try:
         if name == "inspect_mathtype_equations":
-            return mathtype_local.inspect_document(arguments["document_path"])
+            return mathtype_local.inspect_document(arguments["document_path"], arguments.get("baseline_path"))
         if name == "diagnose_mathtype_equations":
             return mathtype_local.diagnose_document(arguments["input_path"], arguments.get("manifest_path"))
         if name == "replace_mathtype_equations":
